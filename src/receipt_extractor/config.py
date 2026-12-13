@@ -1,0 +1,38 @@
+"""Settings, read from environment variables or a .env file in the folder you run from."""
+
+from typing import Literal
+
+from pydantic import SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", protected_namespaces=()
+    )
+
+    backend: Literal["local", "remote"] = "local"
+
+    # local backend: the model runs inside this process, on your GPU or CPU
+    model_id: str = "meta-llama/Llama-3.2-11B-Vision-Instruct"
+    device: Literal["auto", "cuda", "cpu", "mps"] = "auto"
+    quantization: Literal["4bit", "8bit", "none"] | None = None
+    hf_token: SecretStr | None = None
+    max_new_tokens: int = 1536
+
+    # remote backend: any OpenAI-compatible server you run (Ollama, llama.cpp, vLLM, LM Studio...)
+    remote_base_url: str | None = None
+    remote_model: str | None = None
+    remote_api_key: SecretStr | None = None
+
+    # the API itself
+    max_upload_mb: int = 15
+    extract_timeout_s: float = 180.0
+    host: str = "127.0.0.1"
+    port: int = 8000
+
+    @model_validator(mode="after")
+    def remote_needs_a_server(self) -> "Settings":
+        if self.backend == "remote" and not (self.remote_base_url and self.remote_model):
+            raise ValueError("BACKEND=remote needs REMOTE_BASE_URL and REMOTE_MODEL.")
+        return self
