@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+
+# Environments and secrets
+.venv/
+.env
+
+# Your own receipts for model comparison: personal data, never committed
+eval/
+
+# Editor and tool scratch
+.idea/
+.vscode/
+.superpowers/

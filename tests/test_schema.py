@@ -1,0 +1,76 @@
+from decimal import Decimal
+
+import pytest
+from pydantic import ValidationError
+
+from receipt_extractor.schema import Category, Item, Merchant, Payment, Receipt
+
+
+def test_money_accepts_strings_numbers_and_symbols():
+    assert Item(total="$1,234.5").total == Decimal("1234.50")
+    assert Item(total=3).total == Decimal("3.00")
+
+
+def test_money_from_float_is_exact():
+    assert Item(total=0.1 + 0.2).total == Decimal("0.30")
+
+
+def test_money_trailing_minus_and_parentheses_are_negative():
+    assert Item(total="0.50-").total == Decimal("-0.50")
+    assert Item(total="(0.50)").total == Decimal("-0.50")
+
+
+def test_unparseable_money_is_a_validation_error():
+    with pytest.raises(ValidationError):
+        Item(total="abc")
+
+
+def test_blank_strings_become_null():
+    item = Item(description="", total="  ")
+    assert item.description is None and item.total is None
+
+
+def test_money_serializes_as_two_decimal_string():
+    assert Receipt(total="53.9").model_dump(mode="json")["total"] == "53.90"
+
+
+def test_quantity_serializes_as_number():
+    dumped = Receipt(items=[{"quantity": "1"}, {"quantity": "1.25"}]).model_dump(mode="json")
+    assert [i["quantity"] for i in dumped["items"]] == [1, 1.25]
+
+
+def test_card_last4_keeps_only_last_four_digits():
+    assert Payment(card_last4="************4821").card_last4 == "4821"
+    assert Payment(card_last4=4821).card_last4 == "4821"
+    assert Payment(card_last4="21").card_last4 is None
+
+
+def test_category_normalizes_case_spacing_and_unknowns():
+    assert Item(category="Dairy").category is Category.DAIRY
+    assert Item(category="Meat & Seafood").category is Category.MEAT_SEAFOOD
+    assert Item(category="personal care").category is Category.PERSONAL_CARE
+    assert Item(category="fruit").category is Category.OTHER
+
+
+def test_purchased_at_normalizes_iso_local():
+    assert Receipt(purchased_at="2026-12-13T14:32").purchased_at == "2026-12-13T14:32:00"
+    assert Receipt(purchased_at="2026-12-13 14:32:05").purchased_at == "2026-12-13T14:32:05"
+    assert Receipt(purchased_at="2026-12-13").purchased_at == "2026-12-13"
+
+
+def test_purchased_at_rejects_timezones_and_other_formats():
+    for bad in ("2026-12-13T14:32:00-05:00", "12/13/2026", "2026-13-45"):
+        with pytest.raises(ValidationError):
+            Receipt(purchased_at=bad)
+
+
+def test_currency_uppercases_three_letter_codes():
+    assert Receipt(currency="usd").currency == "USD"
+    with pytest.raises(ValidationError):
+        Receipt(currency="dollars")
+
+
+def test_empty_receipt_has_defaults():
+    r = Receipt()
+    assert r.items == [] and r.warnings == []
+    assert r.merchant == Merchant() and r.payment == Payment()
