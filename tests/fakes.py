@@ -1,6 +1,20 @@
 """Shared test doubles and sample data."""
 
+import io
 import json
+
+from PIL import Image
+
+
+def image_bytes(fmt: str = "PNG", size: tuple[int, int] = (50, 50), **save_kwargs) -> bytes:
+    """Encode a plain image in the given format, the way a phone or browser would upload it."""
+    if fmt == "HEIF":
+        import pillow_heif
+
+        pillow_heif.register_heif_opener()
+    buffer = io.BytesIO()
+    Image.new("RGB", size, "white").save(buffer, format=fmt, **save_kwargs)
+    return buffer.getvalue()
 
 SAMPLE_OUTPUT = json.dumps(
     {
