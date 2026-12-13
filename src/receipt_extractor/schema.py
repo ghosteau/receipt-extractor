@@ -61,7 +61,12 @@ def parse_number(value: Any) -> Decimal | None:
 
 def parse_money(value: Any) -> Decimal | None:
     number = parse_number(value)
-    return None if number is None else number.quantize(CENT, rounding=ROUND_HALF_UP)
+    if number is None:
+        return None
+    try:
+        return number.quantize(CENT, rounding=ROUND_HALF_UP)
+    except ArithmeticError:
+        raise ValueError(f"not an amount of money: {value!r}") from None
 
 
 def _number_for_json(value: Decimal) -> int | float:
@@ -115,9 +120,38 @@ class Item(_Model):
         return Category(text) if text in Category._value2member_map_ else Category.OTHER
 
 
+class PaymentMethod(StrEnum):
+    CASH = "cash"
+    CARD = "card"
+    GIFT_CARD = "gift_card"
+    MOBILE = "mobile"
+    OTHER = "other"
+
+
+_MOBILE_WORDS = ("apple pay", "google pay", "samsung pay", "paypal", "venmo", "mobile", "wallet")
+_CARD_WORDS = ("card", "credit", "debit", "visa", "master", "amex", "american express", "discover")
+
+
 class Payment(_Model):
-    method: str | None = None
+    method: PaymentMethod | None = None
     card_last4: str | None = None
+
+    @field_validator("method", mode="before")
+    @classmethod
+    def normalize_method(cls, value: Any) -> PaymentMethod | None:
+        """Map whatever the model wrote to a fixed list, so no card number can ride along in it."""
+        if value is None or isinstance(value, PaymentMethod):
+            return value
+        text = str(value).strip().lower().replace("_", " ").replace("-", " ")
+        if "gift" in text:
+            return PaymentMethod.GIFT_CARD
+        if any(word in text for word in _MOBILE_WORDS):
+            return PaymentMethod.MOBILE
+        if "cash" in text:
+            return PaymentMethod.CASH
+        if any(word in text for word in _CARD_WORDS):
+            return PaymentMethod.CARD
+        return PaymentMethod.OTHER
 
     @field_validator("card_last4", mode="before")
     @classmethod

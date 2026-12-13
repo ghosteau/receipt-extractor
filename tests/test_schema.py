@@ -74,3 +74,18 @@ def test_empty_receipt_has_defaults():
     r = Receipt()
     assert r.items == [] and r.warnings == []
     assert r.merchant == Merchant() and r.payment == Payment()
+
+
+def test_absurdly_large_money_is_a_validation_error():
+    with pytest.raises(ValidationError):
+        Item(total="1e30")
+
+
+def test_payment_method_is_normalized_and_never_keeps_digits():
+    assert Payment(method="VISA 4111111111111111").method == "card"
+    assert Payment(method="credit_card").method == "card"
+    assert Payment(method="Debit").method == "card"
+    assert Payment(method="Gift Card").method == "gift_card"
+    assert Payment(method="Apple Pay").method == "mobile"
+    assert Payment(method="CASH").method == "cash"
+    assert Payment(method="check").method == "other"

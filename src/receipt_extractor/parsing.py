@@ -10,10 +10,17 @@ from receipt_extractor.schema import Receipt
 
 MAX_ROUNDS = 20
 _FENCE = re.compile(r"```(?:json)?", re.IGNORECASE)
+# Keys only a whole receipt has. ("total" is not one: line items have it too.) An object without
+# any of them is a fragment, such as the merchant or one item from a reply that was cut off.
+_RECEIPT_KEYS = {"merchant", "purchased_at", "currency", "items", "subtotal", "tax", "payment"}
 
 
 class ParseError(Exception):
     """The model's reply held no usable JSON object."""
+
+
+def _is_receipt_shaped(value: Any) -> bool:
+    return isinstance(value, dict) and (not value or not _RECEIPT_KEYS.isdisjoint(value))
 
 
 def extract_json_object(text: str) -> dict[str, Any]:
@@ -23,12 +30,12 @@ def extract_json_object(text: str) -> dict[str, Any]:
     while start != -1:
         try:
             value, _ = decoder.raw_decode(cleaned, start)
-        except json.JSONDecodeError:
+        except (ValueError, RecursionError):
             value = None
-        if isinstance(value, dict):
+        if _is_receipt_shaped(value):
             return value
         start = cleaned.find("{", start + 1)
-    raise ParseError("The model's reply held no JSON object.")
+    raise ParseError("The model's reply held no receipt JSON (it may have been cut off).")
 
 
 def _render(loc: tuple[str | int, ...]) -> str:

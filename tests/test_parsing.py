@@ -59,3 +59,38 @@ def test_bad_nested_field_is_blanked_with_dotted_path():
 def test_model_supplied_warnings_are_ignored():
     data = json.loads(SAMPLE_OUTPUT) | {"warnings": ["trust me"]}
     assert "trust me" not in parse_receipt(json.dumps(data)).warnings
+
+
+def _cut_before(text, marker):
+    return text[: text.index(marker)]
+
+
+def test_cut_off_reply_is_a_parse_error_not_a_blank_receipt():
+    with pytest.raises(ParseError):
+        parse_receipt(_cut_before(SAMPLE_OUTPUT, '"subtotal"'))
+
+
+def test_cut_off_reply_with_null_merchant_does_not_invent_a_total():
+    text = json.dumps(json.loads(SAMPLE_OUTPUT) | {"merchant": None})
+    with pytest.raises(ParseError):
+        parse_receipt(_cut_before(text, '"subtotal"'))
+
+
+def test_trailing_comma_is_a_parse_error_not_a_blank_receipt():
+    with pytest.raises(ParseError):
+        parse_receipt(SAMPLE_OUTPUT.replace('"card_last4": "4821"', '"card_last4": "4821",'))
+
+
+def test_braces_in_prose_before_the_json_are_skipped():
+    assert parse_receipt("Here {is} the receipt:\n" + SAMPLE_OUTPUT).total == Decimal("3.17")
+
+
+def test_pathological_json_is_a_parse_error():
+    for text in ('{"total": ' + "9" * 5000 + "}", '{"items": ' + "[" * 100000 + "]" * 100000 + "}"):
+        with pytest.raises(ParseError):
+            parse_receipt(text)
+
+
+def test_absurd_money_value_is_blanked_with_warning():
+    r = parse_receipt(json.dumps(json.loads(SAMPLE_OUTPUT) | {"total": "1e30"}))
+    assert r.total is None and "Couldn't read total; left blank." in r.warnings

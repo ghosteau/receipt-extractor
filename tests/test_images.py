@@ -50,3 +50,13 @@ def test_tall_receipt_keeps_full_resolution():
 def test_huge_photo_downscaled_to_pixel_cap():
     w, h = load_image(image_bytes("PNG", (4000, 4000))).size
     assert w == h and w * h <= MAX_PIXELS
+
+
+def test_phone_jpeg_with_embedded_second_image_loads():
+    import io
+
+    first, second = Image.new("RGB", (60, 40), "white"), Image.new("RGB", (30, 20), "black")
+    buffer = io.BytesIO()
+    first.save(buffer, format="MPO", save_all=True, append_images=[second])
+    image = load_image(buffer.getvalue(), "image/jpeg")
+    assert image.mode == "RGB" and image.size == (60, 40)

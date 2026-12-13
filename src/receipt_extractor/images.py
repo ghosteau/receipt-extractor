@@ -9,7 +9,8 @@ from PIL import Image, ImageOps
 pillow_heif.register_heif_opener()
 
 MAX_PIXELS = 8_000_000
-ALLOWED_FORMATS = {"JPEG", "PNG", "WEBP", "HEIF"}
+# Pillow calls a phone JPEG that carries a second image (HDR gain map, portrait depth) "MPO".
+ALLOWED_FORMATS = {"JPEG", "MPO", "PNG", "WEBP", "HEIF"}
 ALLOWED_CONTENT_TYPES = {
     "image/jpeg",
     "image/png",
