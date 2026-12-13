@@ -2,6 +2,8 @@
 
 import io
 import json
+import threading
+import time
 
 from PIL import Image
 
@@ -44,3 +46,50 @@ SAMPLE_OUTPUT = json.dumps(
     },
     indent=2,
 )
+
+
+class FakeBackend:
+    """A Backend that returns scripted replies instead of running a model."""
+
+    name = "fake"
+    model = "fake-model"
+    device = "cpu"
+
+    def __init__(
+        self,
+        outputs: list[str] | None = None,
+        *,
+        delay: float = 0.0,
+        load_delay: float = 0.0,
+        load_error: Exception | None = None,
+        generate_error: Exception | None = None,
+    ) -> None:
+        self.outputs = outputs if outputs is not None else [SAMPLE_OUTPUT]
+        self.delay = delay
+        self.load_delay = load_delay
+        self.load_error = load_error
+        self.generate_error = generate_error
+        self.calls = 0
+        self.max_concurrent = 0
+        self._running = 0
+        self._counter_lock = threading.Lock()
+
+    def load(self) -> None:
+        time.sleep(self.load_delay)
+        if self.load_error is not None:
+            raise self.load_error
+
+    def generate(self, image: Image.Image, prompt: str) -> str:
+        with self._counter_lock:
+            self.calls += 1
+            call = self.calls
+            self._running += 1
+            self.max_concurrent = max(self.max_concurrent, self._running)
+        try:
+            time.sleep(self.delay)
+            if self.generate_error is not None:
+                raise self.generate_error
+            return self.outputs[min(call, len(self.outputs)) - 1]
+        finally:
+            with self._counter_lock:
+                self._running -= 1
