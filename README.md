@@ -1,0 +1,176 @@
+# Receipt Extractor
+
+Send a photo of a receipt, get structured JSON back: store, date, line items,
+totals, and the last 4 digits of the card. The model runs on **your own
+compute**: your NVIDIA GPU, your CPU, an Apple GPU, or a model server you
+already run. Nothing is sent to a third-party AI service.
+
+```powershell
+curl.exe -F "file=@receipt.jpg" http://127.0.0.1:8000/receipts/extract
+```
+
+```json
+{
+  "merchant": {"name": "Fresh Mart", "address": "123 Main St, Columbus, OH", "phone": null},
+  "purchased_at": "2026-12-13T14:32:00",
+  "currency": "USD",
+  "items": [
+    {"description": "WHOLE MILK 1GAL", "quantity": 1, "unit_price": "3.49", "total": "3.49", "category": "dairy"},
+    {"description": "SAVINGS", "quantity": null, "unit_price": null, "total": "-0.50", "category": "discount"}
+  ],
+  "subtotal": "2.99",
+  "tax": "0.18",
+  "total": "3.17",
+  "payment": {"method": "card", "card_last4": "4821"},
+  "warnings": []
+}
+```
+
+## Requirements
+
+- Python 3.12
+- For the default model on a GPU: an NVIDIA GPU with at least 10 GB of memory
+  (it was built on an RTX 4070, 12 GB) and about 25 GB of free disk for the download.
+- Without a suitable GPU: use a small model on your CPU, or point it at a model
+  server you run (see [Choosing your compute](#choosing-your-compute)).
+
+## Install
+
+Windows (PowerShell):
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python -m pip install torch --index-url https://download.pytorch.org/whl/cu128
+.venv\Scripts\python -m pip install -e ".[local]"
+```
+
+Linux or macOS:
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install torch          # Linux with NVIDIA: add --index-url https://download.pytorch.org/whl/cu128
+.venv/bin/python -m pip install -e ".[local]"
+```
+
+Using only your own model server (no local model)? Skip PyTorch and install
+with `pip install -e .`.
+
+Check that PyTorch sees your GPU (prints `True` on an NVIDIA machine):
+
+```powershell
+.venv\Scripts\python -c "import torch; print(torch.cuda.is_available())"
+```
+
+## Hugging Face access
+
+The default model, Meta's Llama 3.2 11B Vision, is gated. Before the first run:
+
+1. Sign in at huggingface.co and accept the license on the
+   [model page](https://huggingface.co/meta-llama/Llama-3.2-11B-Vision-Instruct).
+2. Run `hf auth login` (or put `HF_TOKEN=...` in a `.env` file). Use your own
+   token; never commit it.
+
+The first run downloads the model (about 21 GB) into your Hugging Face cache.
+
+## Choosing your compute
+
+Copy `.env.example` to `.env` and change what you need. Every setting can also
+be an environment variable.
+
+**Your NVIDIA GPU (the default).** Nothing to set. The model loads compressed
+to 4-bit, so it fits in 12 GB.
+
+**Your CPU.** The 11B model would take minutes per receipt on a CPU, so use a
+small model:
+
+```ini
+DEVICE=cpu
+MODEL_ID=ibm-granite/granite-vision-3.3-2b
+```
+
+**An Apple GPU.** `DEVICE=auto` picks it up (`mps`). Use a small model as for CPU.
+
+**A model server you run** (Ollama, llama.cpp, vLLM, LM Studio, or a Hugging
+Face Inference Endpoint): anything with an OpenAI-compatible chat API that
+accepts images. For example, with [Ollama](https://ollama.com):
+
+```powershell
+ollama pull llama3.2-vision
+```
+
+```ini
+BACKEND=remote
+REMOTE_BASE_URL=http://localhost:11434/v1
+REMOTE_MODEL=llama3.2-vision
+# REMOTE_API_KEY=only if your server needs one
+```
+
+Each person who runs this uses their own hardware. There's no shared server.
+
+## Running
+
+```powershell
+.venv\Scripts\python -m receipt_extractor
+```
+
+- http://127.0.0.1:8000/docs is a page where you can upload a receipt and see the JSON.
+- http://127.0.0.1:8000/health shows `loading` while the model loads (a minute
+  or two for the large model), then `ready`, plus the backend, model and device.
+
+To read one photo without starting the server:
+
+```powershell
+.venv\Scripts\python -m receipt_extractor extract path\to\receipt.jpg
+```
+
+### Scanning from your phone
+
+By default the API only accepts connections from the same computer. To use it
+from your phone on your home Wi-Fi, set `HOST=0.0.0.0`, then upload to
+`http://<your-computer's-IP>:8000/docs` from the phone's browser. **There is no
+login yet**, so only do this on a network you trust.
+
+## What comes back
+
+- Money is always a string with two decimals (`"3.49"`), never a rounded float.
+- Anything the model couldn't read is `null`. It's told never to guess.
+- Discounts, coupons and savings are items with negative totals.
+- `category` is one of: produce, dairy, meat_seafood, bakery, pantry, frozen,
+  beverages, snacks, alcohol, household, personal_care, discount, other.
+- `card_last4` holds only the last 4 digits; longer numbers are cut to 4.
+- `warnings` lists anything worth checking, worked out by code rather than by
+  the model. That covers items not adding up to the subtotal, subtotal plus
+  tax not matching the total, missing totals, and fields that couldn't be read.
+
+Errors: 413 (file too large), 415 (not a JPEG, PNG, WebP or HEIC), 422 (image
+or receipt unreadable), 503 (model loading, failed to load, or server
+unreachable), 504 (took too long).
+
+## Comparing models on your own receipts
+
+Which model reads *your* receipts best is easier to measure than to guess.
+
+1. Put 5–10 receipt photos in `eval/receipts/`. That folder is gitignored, so
+   your receipts never enter the repo.
+2. Write first drafts of the right answers:
+   ```powershell
+   .venv\Scripts\python scripts/eval_models.py --write-drafts
+   ```
+3. Open each `<photo>.draft.json`, fix anything wrong, and save it as `<photo>.json`.
+4. Compare Llama 3.2 11B Vision with Gemma 3 12B (accept Google's license on the
+   [Gemma page](https://huggingface.co/google/gemma-3-12b-it) first):
+   ```powershell
+   .venv\Scripts\python scripts/eval_models.py
+   ```
+
+You get one row per model: seconds per receipt and the share of receipts where
+each field was right. `--models` compares any other Hugging Face models.
+
+## Development
+
+```powershell
+.venv\Scripts\python -m pip install -e ".[local,dev]"
+.venv\Scripts\python -m pytest
+```
+
+The tests use a fake model: no GPU, download or network needed.
