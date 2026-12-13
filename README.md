@@ -80,13 +80,16 @@ be an environment variable.
 **Your NVIDIA GPU (the default).** Nothing to set. The model loads compressed
 to 4-bit, so it fits in 12 GB.
 
-**Your CPU.** The 11B model would take minutes per receipt on a CPU, so use a
-small model:
+**Your CPU.** The 11B model would be far too slow on a CPU, so use IBM's small
+Granite Vision model (Apache-licensed, no Hugging Face license to accept):
 
 ```ini
 DEVICE=cpu
 MODEL_ID=ibm-granite/granite-vision-3.3-2b
 ```
+
+On an 8-core desktop CPU it reads a receipt in about 2 minutes. On a GPU, the same
+model takes about 30 seconds including loading.
 
 **An Apple GPU.** `DEVICE=auto` picks it up (`mps`). Use a small model as for CPU.
 

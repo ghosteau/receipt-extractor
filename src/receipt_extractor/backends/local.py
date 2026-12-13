@@ -52,7 +52,9 @@ class LocalBackend:
         quantization = resolve_quantization(self.quantization, device)
         dtype = torch.float16 if device == "mps" else torch.bfloat16
 
-        options: dict = {"dtype": dtype, "device_map": device, "token": self.hf_token}
+        # use_kernels=False: transformers 5 otherwise downloads and runs extra kernel code from the
+        # Hub at load time, which we don't want to trust implicitly (and which needs Triton, absent on Windows).
+        options: dict = {"dtype": dtype, "device_map": device, "token": self.hf_token, "use_kernels": False}
         if quantization == "4bit":
             options["quantization_config"] = BitsAndBytesConfig(
                 load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16

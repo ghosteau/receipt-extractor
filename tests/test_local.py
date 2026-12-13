@@ -46,3 +46,24 @@ def test_gated_error_wrapped_by_transformers_still_explains_license(monkeypatch)
 def test_device_reports_requested_value_until_loaded():
     assert LocalBackend("x/y", device="auto").device == "auto"
     assert LocalBackend("x/y").model == "x/y"
+
+
+def test_load_turns_off_hub_kernels(monkeypatch):
+    """transformers 5 downloads and runs extra kernel code from the Hub unless told not to;
+    on Windows that code needs Triton and crashes the load."""
+    seen = {}
+
+    class FakeModel:
+        def eval(self):
+            return self
+
+    def fake_model_from_pretrained(model_id, **kwargs):
+        seen.update(kwargs)
+        return FakeModel()
+
+    monkeypatch.setattr(transformers.AutoProcessor, "from_pretrained", lambda *a, **k: object())
+    monkeypatch.setattr(transformers.AutoModelForImageTextToText, "from_pretrained", fake_model_from_pretrained)
+    backend = LocalBackend("x/y", device="cpu")
+    backend.load()
+    assert seen["use_kernels"] is False
+    assert backend.device == "cpu"
