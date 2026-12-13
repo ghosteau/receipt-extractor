@@ -1,0 +1,36 @@
+"""The instructions every backend sends to the model along with the receipt photo."""
+
+from receipt_extractor.schema import Category
+
+_CATEGORIES = ", ".join(c.value for c in Category)
+
+EXTRACTION_PROMPT = f"""You are reading a photo of a store receipt.
+Reply with exactly one JSON object and nothing else: no explanation and no code fences.
+
+Use exactly this shape:
+{{
+  "merchant": {{"name": string or null, "address": string or null, "phone": string or null}},
+  "purchased_at": "YYYY-MM-DDTHH:MM:SS" or "YYYY-MM-DD" or null,
+  "currency": 3-letter currency code such as "USD", or null,
+  "items": [
+    {{"description": string or null, "quantity": number or null, "unit_price": "0.00" or null,
+      "total": "0.00" or null, "category": one of the categories below, or null}}
+  ],
+  "subtotal": "0.00" or null,
+  "tax": "0.00" or null,
+  "total": "0.00" or null,
+  "payment": {{"method": "cash", "card", "gift_card", "mobile", "other" or null, "card_last4": "1234" or null}}
+}}
+
+Rules:
+- Copy what is printed. Never guess. If something is missing, cut off or unreadable, use null.
+- Include every purchased line item, in the order printed, with its description as printed.
+- Write money as strings with two decimals, like "3.49", with no currency symbol.
+- Discounts, coupons and savings lines are items with a negative total, like "-0.50", and category "discount".
+- quantity is the count or weight printed for the line, or null if none is printed.
+- purchased_at is the date and time printed on the receipt, in 24-hour time, with no time zone.
+  If only the date is printed, give just "YYYY-MM-DD".
+- subtotal is the amount before tax; total is the final amount charged.
+- card_last4 is only the last 4 digits of the card number. Never write more digits than that.
+- category must be one of: {_CATEGORIES}.
+"""
