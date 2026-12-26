@@ -20,9 +20,9 @@ def test_defaults():
     assert s.backend == "local"
     assert s.model_id == "meta-llama/Llama-3.2-11B-Vision-Instruct"
     assert s.device == "auto" and s.quantization is None and s.hf_token is None
-    assert s.max_new_tokens == 1536
+    assert s.max_new_tokens == 4096
     assert s.remote_base_url is None and s.remote_model is None and s.remote_api_key is None
-    assert s.max_upload_mb == 15 and s.extract_timeout_s == 180.0
+    assert s.max_upload_mb == 15 and s.extract_timeout_s == 300.0
     assert s.host == "127.0.0.1" and s.port == 8000
 
 

@@ -33,4 +33,10 @@ Rules:
 - subtotal is the amount before tax; total is the final amount charged.
 - card_last4 is only the last 4 digits of the card number. Never write more digits than that.
 - category must be one of: {_CATEGORIES}.
+- Write the JSON on one line, without indentation.
+"""
+
+# Added for a second attempt. Models run without randomness, so the same prompt would get the same reply.
+RETRY_PROMPT = EXTRACTION_PROMPT + """
+Your previous reply could not be read as JSON. Reply again with only the JSON object: start with { and end with }, use double quotes, and leave no trailing commas.
 """

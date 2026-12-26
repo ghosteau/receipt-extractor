@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     device: Literal["auto", "cuda", "cpu", "mps"] = "auto"
     quantization: Literal["4bit", "8bit", "none"] | None = None
     hf_token: SecretStr | None = None
-    max_new_tokens: int = 1536
+    max_new_tokens: int = 4096
 
     # remote backend: any OpenAI-compatible server you run (Ollama, llama.cpp, vLLM, LM Studio...)
     remote_base_url: str | None = None
@@ -27,7 +27,7 @@ class Settings(BaseSettings):
 
     # the API itself
     max_upload_mb: int = 15
-    extract_timeout_s: float = 180.0
+    extract_timeout_s: float = 300.0
     host: str = "127.0.0.1"
     port: int = 8000
 

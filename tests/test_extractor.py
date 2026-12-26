@@ -1,12 +1,13 @@
 import json
 import threading
+import time
 from decimal import Decimal
 
 import pytest
 from PIL import Image
 
-from receipt_extractor.backends.base import BackendUnavailable
-from receipt_extractor.extractor import ExtractionError, Extractor
+from receipt_extractor.backends.base import BackendUnavailable, ReplyCutOff
+from receipt_extractor.extractor import ExtractionError, Extractor, ExtractorBusy
 from tests.fakes import SAMPLE_OUTPUT, FakeBackend
 
 IMG = Image.new("RGB", (10, 10))
@@ -58,3 +59,46 @@ def test_concurrent_extractions_run_one_at_a_time():
     for t in threads:
         t.join()
     assert backend.calls == 2 and backend.max_concurrent == 1
+
+
+def test_waiting_for_the_lock_gives_up_at_the_deadline():
+    backend = FakeBackend(delay=0.5)
+    ex = Extractor(backend)
+    first = threading.Thread(target=ex.extract, args=(IMG,))
+    first.start()
+    time.sleep(0.1)  # let the first extraction take the lock
+    started = time.monotonic()
+    with pytest.raises(ExtractorBusy):
+        ex.extract(IMG, deadline=time.monotonic() + 0.1)
+    assert time.monotonic() - started < 0.35
+    first.join()
+    assert backend.calls == 1
+
+
+def test_no_retry_after_the_deadline():
+    backend = FakeBackend(["nope"], delay=0.2)
+    with pytest.raises(ExtractionError):
+        Extractor(backend).extract(IMG, deadline=time.monotonic() + 0.1)
+    assert backend.calls == 1
+
+
+def test_deadline_is_passed_to_the_backend():
+    backend = FakeBackend()
+    deadline = time.monotonic() + 60
+    Extractor(backend).extract(IMG, deadline=deadline)
+    assert backend.deadlines == [deadline]
+
+
+def test_cut_off_reply_is_not_retried():
+    backend = FakeBackend(generate_error=ReplyCutOff("cut off"))
+    with pytest.raises(ReplyCutOff):
+        Extractor(backend).extract(IMG)
+    assert backend.calls == 1
+
+
+def test_retry_tells_the_model_what_went_wrong():
+    """Models are run without randomness, so repeating the same prompt repeats the same reply."""
+    backend = FakeBackend(["sorry, can't help", SAMPLE_OUTPUT])
+    Extractor(backend).extract(IMG)
+    first, second = backend.prompts
+    assert first != second and second.startswith(first)

@@ -1,8 +1,15 @@
+import asyncio
+import threading
+import time
+
+import httpx
 from fastapi.testclient import TestClient
 
 from receipt_extractor.api import create_app
-from receipt_extractor.backends.base import BackendUnavailable
+from receipt_extractor.backends.base import BackendUnavailable, DeadlineExceeded, ReplyCutOff
 from receipt_extractor.config import Settings
+from receipt_extractor.extractor import Extractor, ExtractorBusy
+from receipt_extractor.images import load_image
 from tests.fakes import FakeBackend, image_bytes
 
 
@@ -91,3 +98,114 @@ def test_unreadable_model_output_is_422():
         response = post(client, image_bytes("PNG"))
     assert response.status_code == 422
     assert response.json()["detail"] == "Couldn't read a receipt from this image. Try a clearer photo."
+
+
+def test_cut_off_reply_is_422():
+    with client_for(FakeBackend(generate_error=ReplyCutOff("cut off"))) as client:
+        response = post(client, image_bytes("PNG"))
+    assert response.status_code == 422
+    assert response.json()["detail"] == (
+        "The model's reply was cut off before it finished the receipt. Raise MAX_NEW_TOKENS and try again.")
+
+
+def test_busy_is_503(monkeypatch):
+    def busy(self, image, deadline=None):
+        raise ExtractorBusy("busy")
+
+    monkeypatch.setattr(Extractor, "extract", busy)
+    with client_for() as client:
+        response = post(client, image_bytes("PNG"))
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Busy reading another receipt. Try again in a moment."
+
+
+def test_unexpected_error_is_a_plain_500():
+    with client_for(FakeBackend(generate_error=RuntimeError("boom"))) as client:
+        response = post(client, image_bytes("PNG"))
+    assert response.status_code == 500
+    assert response.json()["detail"] == "Something went wrong while reading the receipt."
+
+
+def test_extraction_gets_a_deadline_from_the_timeout():
+    backend = FakeBackend()
+    with client_for(backend, extract_timeout_s=30) as client:
+        before = time.monotonic()
+        post(client, image_bytes("PNG"))
+    assert before + 29 < backend.deadlines[0] <= time.monotonic() + 30
+
+
+def test_running_out_of_time_inside_the_backend_is_504():
+    with client_for(FakeBackend(generate_error=DeadlineExceeded("The model ran out of time."))) as client:
+        response = post(client, image_bytes("PNG"))
+    assert response.status_code == 504 and "took longer than" in response.json()["detail"]
+
+
+def test_huge_upload_is_refused_without_reading_all_of_it():
+    sent = 0
+
+    async def endless_file():
+        nonlocal sent
+        yield (b'--b\r\nContent-Disposition: form-data; name="file"; filename="r.jpg"\r\n'
+               b"Content-Type: image/jpeg\r\n\r\n")
+        for _ in range(100):
+            sent += 1
+            yield b"\0" * 1024 * 1024
+
+    async def run():
+        app = create_app(Settings(_env_file=None, max_upload_mb=1), FakeBackend(), load_in_background=False)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+            return await client.post("/receipts/extract", content=endless_file(),
+                                     headers={"Content-Type": "multipart/form-data; boundary=b"})
+
+    response = asyncio.run(run())
+    assert response.status_code == 413 and response.json()["detail"] == "File is larger than 1 MB."
+    assert sent < 5
+
+
+def test_decoding_a_photo_does_not_block_other_requests(monkeypatch):
+    threads = []
+
+    def spy(data, content_type=None):
+        threads.append(threading.current_thread())
+        return load_image(data, content_type)
+
+    monkeypatch.setattr("receipt_extractor.api.load_image", spy)
+    loop_threads = []
+    app = create_app(Settings(_env_file=None), FakeBackend(), load_in_background=False)
+
+    @app.get("/loop-thread")
+    async def loop_thread():
+        loop_threads.append(threading.current_thread())
+
+    with TestClient(app) as client:
+        client.get("/loop-thread")
+        post(client, image_bytes("PNG"))
+    assert threads[0] is not loop_threads[0]
+
+
+def test_failed_load_is_logged(caplog):
+    with client_for(FakeBackend(load_error=RuntimeError("no GPU"))):
+        pass
+    assert "no GPU" in caplog.text
+
+
+def test_docs_describe_every_response_field():
+    """People build against /docs, so a field without a description is a gap in the API."""
+    with client_for() as client:
+        schemas = client.get("/openapi.json").json()["components"]["schemas"]
+    for name in ("Receipt", "Merchant", "Item", "Payment", "Health", "ErrorMessage"):
+        for field, details in schemas[name]["properties"].items():
+            assert details.get("description"), f"{name}.{field} has no description"
+
+
+def test_docs_list_every_error_status():
+    with client_for() as client:
+        responses = client.get("/openapi.json").json()["paths"]["/receipts/extract"]["post"]["responses"]
+    assert set(responses) == {"200", "413", "415", "422", "500", "503", "504"}
+
+
+def test_missing_file_field_gets_the_same_error_shape_as_everything_else():
+    with client_for() as client:
+        response = client.post("/receipts/extract", files={"photo": ("r.png", image_bytes("PNG"), "image/png")})
+    assert response.status_code == 422
+    assert response.json()["detail"] == 'Send the photo as a form upload in a field named "file".'

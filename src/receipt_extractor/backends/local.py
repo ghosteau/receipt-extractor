@@ -4,9 +4,11 @@ PyTorch and transformers are imported inside the methods, so nothing heavy loads
 unless this backend is actually used.
 """
 
+import time
+
 from PIL import Image
 
-from receipt_extractor.backends.base import BackendUnavailable
+from receipt_extractor.backends.base import BackendUnavailable, DeadlineExceeded, ReplyCutOff
 from receipt_extractor.backends.hardware import ConfigError, resolve_device, resolve_quantization
 
 
@@ -24,6 +26,19 @@ def _is_access_error(exc: BaseException) -> bool:
     return False
 
 
+def _stop_at(deadline: float):
+    """Make the model stop writing once the deadline passes, instead of holding the GPU."""
+    import torch
+    from transformers import StoppingCriteria, StoppingCriteriaList
+
+    class StopAtDeadline(StoppingCriteria):
+        def __call__(self, input_ids, scores, **kwargs):
+            late = time.monotonic() >= deadline
+            return torch.full((input_ids.shape[0],), late, dtype=torch.bool, device=input_ids.device)
+
+    return StoppingCriteriaList([StopAtDeadline()])
+
+
 class LocalBackend:
     name = "local"
 
@@ -33,7 +48,7 @@ class LocalBackend:
         device: str = "auto",
         quantization: str | None = None,
         hf_token: str | None = None,
-        max_new_tokens: int = 1536,
+        max_new_tokens: int = 4096,
     ) -> None:
         self.model = model_id
         self.device = device
@@ -72,11 +87,16 @@ class LocalBackend:
                     "and set HF_TOKEN (or run `hf auth login`)."
                 ) from exc
             raise
+        # Gemma 3 squashes the whole photo into one square unless told to also look at it in
+        # sections, which makes a tall receipt unreadable. Other processors lack this switch.
+        image_processor = getattr(processor, "image_processor", None)
+        if hasattr(image_processor, "do_pan_and_scan"):
+            image_processor.do_pan_and_scan = True
         model.eval()
         self._processor, self._model, self._dtype = processor, model, dtype
         self.device = device
 
-    def generate(self, image: Image.Image, prompt: str) -> str:
+    def generate(self, image: Image.Image, prompt: str, *, deadline: float | None = None) -> str:
         if self._model is None or self._processor is None:
             raise BackendUnavailable("The model isn't loaded.")
         import torch
@@ -87,9 +107,22 @@ class LocalBackend:
         inputs = self._processor.apply_chat_template(
             messages, add_generation_prompt=True, tokenize=True, return_dict=True, return_tensors="pt"
         ).to(self._model.device, dtype=self._dtype)
-        with torch.inference_mode():
-            output = self._model.generate(**inputs, max_new_tokens=self.max_new_tokens, do_sample=False)
+        options: dict = {"max_new_tokens": self.max_new_tokens, "do_sample": False}
+        if deadline is not None:
+            options["stopping_criteria"] = _stop_at(deadline)
+        try:
+            with torch.inference_mode():
+                output = self._model.generate(**inputs, **options)
+        except torch.OutOfMemoryError:
+            torch.cuda.empty_cache()
+            raise BackendUnavailable(
+                "The GPU ran out of memory. Close other programs using it, or choose a smaller model."
+            ) from None
+        if deadline is not None and time.monotonic() >= deadline:
+            raise DeadlineExceeded("The model ran out of time reading this receipt.")
         new_tokens = output[0, inputs["input_ids"].shape[1]:]
+        if len(new_tokens) >= self.max_new_tokens:
+            raise ReplyCutOff(f"The model's reply hit the limit of {self.max_new_tokens} tokens.")
         return self._processor.decode(new_tokens, skip_special_tokens=True)
 
     def unload(self) -> None:

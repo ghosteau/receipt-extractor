@@ -2,11 +2,12 @@
 
 import base64
 import io
+import time
 
 import httpx
 from PIL import Image
 
-from receipt_extractor.backends.base import BackendUnavailable
+from receipt_extractor.backends.base import BackendUnavailable, DeadlineExceeded, ReplyCutOff
 
 
 class RemoteBackend:
@@ -19,8 +20,8 @@ class RemoteBackend:
         model: str,
         api_key: str | None = None,
         *,
-        max_tokens: int = 1536,
-        timeout: float = 180.0,
+        max_tokens: int = 4096,
+        timeout: float = 300.0,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
@@ -35,7 +36,7 @@ class RemoteBackend:
         headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
         self._client = httpx.Client(headers=headers, timeout=self.timeout, transport=self.transport)
 
-    def generate(self, image: Image.Image, prompt: str) -> str:
+    def generate(self, image: Image.Image, prompt: str, *, deadline: float | None = None) -> str:
         if self._client is None:
             self.load()
         buffer = io.BytesIO()
@@ -55,8 +56,13 @@ class RemoteBackend:
                 }
             ],
         }
+        timeout = self.timeout
+        if deadline is not None:
+            timeout = max(0.001, min(timeout, deadline - time.monotonic()))
         try:
-            response = self._client.post(f"{self.base_url}/chat/completions", json=payload)
+            response = self._client.post(f"{self.base_url}/chat/completions", json=payload, timeout=timeout)
+        except (httpx.ReadTimeout, httpx.WriteTimeout):
+            raise DeadlineExceeded(f"The model server at {self.base_url} took too long to answer.") from None
         except httpx.HTTPError:
             raise BackendUnavailable(f"Couldn't reach the model server at {self.base_url}.") from None
         if response.status_code in (401, 403):
@@ -64,9 +70,13 @@ class RemoteBackend:
         if not response.is_success:
             raise BackendUnavailable(f"The model server returned HTTP {response.status_code}.")
         try:
-            text = response.json()["choices"][0]["message"]["content"]
-        except (ValueError, KeyError, IndexError, TypeError):
-            text = None
+            choice = response.json()["choices"][0]
+            text = choice["message"]["content"]
+            finish_reason = choice.get("finish_reason")
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
+            text = finish_reason = None
+        if finish_reason == "length":
+            raise ReplyCutOff(f"The model's reply hit the limit of {self.max_tokens} tokens.")
         if not isinstance(text, str):
             raise BackendUnavailable("The model server's reply had no text.")
         return text

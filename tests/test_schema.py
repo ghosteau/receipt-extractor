@@ -58,8 +58,8 @@ def test_purchased_at_normalizes_iso_local():
     assert Receipt(purchased_at="2026-12-13").purchased_at == "2026-12-13"
 
 
-def test_purchased_at_rejects_timezones_and_other_formats():
-    for bad in ("2026-12-13T14:32:00-05:00", "12/13/2026", "2026-13-45"):
+def test_purchased_at_rejects_other_formats():
+    for bad in ("12/13/2026", "2026-13-45", "2026-12-13T25:00", "2026-12-13 around noon"):
         with pytest.raises(ValidationError):
             Receipt(purchased_at=bad)
 
@@ -89,3 +89,21 @@ def test_payment_method_is_normalized_and_never_keeps_digits():
     assert Payment(method="Apple Pay").method == "mobile"
     assert Payment(method="CASH").method == "cash"
     assert Payment(method="check").method == "other"
+
+
+def test_decimal_commas_are_not_thousands_separators():
+    assert Item(total="12,50").total == Decimal("12.50")
+    assert Item(total="1.234,50").total == Decimal("1234.50")
+    assert Item(total="-0,50").total == Decimal("-0.50")
+    assert Item(total="1,234").total == Decimal("1234.00")
+    assert Item(total="1,234,567.89").total == Decimal("1234567.89")
+
+
+def test_other_currency_symbols_are_ignored():
+    assert Item(total="€3,49").total == Decimal("3.49")
+    assert Item(total="£3.49").total == Decimal("3.49")
+
+
+def test_purchased_at_drops_time_zone_and_fractions_but_keeps_the_printed_time():
+    for text in ("2026-12-13T14:32:00Z", "2026-12-13T14:32:00-05:00", "2026-12-13T14:32:00.123", "2026-12-13T14:32+0000"):
+        assert Receipt(purchased_at=text).purchased_at == "2026-12-13T14:32:00"

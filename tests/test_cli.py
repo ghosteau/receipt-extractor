@@ -1,13 +1,15 @@
+import io
 import json
 
 import pytest
 
 from receipt_extractor.__main__ import main
 from receipt_extractor.backends import create_backend
+from receipt_extractor.backends.hardware import ConfigError
 from receipt_extractor.backends.local import LocalBackend
 from receipt_extractor.backends.remote import RemoteBackend
 from receipt_extractor.config import Settings
-from tests.fakes import FakeBackend, image_bytes
+from tests.fakes import SAMPLE_OUTPUT, FakeBackend, image_bytes
 from tests.test_config import ENV_NAMES
 
 
@@ -27,7 +29,7 @@ def test_create_backend_remote():
 def test_create_backend_local_defaults():
     b = create_backend(Settings(_env_file=None))
     assert isinstance(b, LocalBackend) and b.model == "meta-llama/Llama-3.2-11B-Vision-Instruct"
-    assert (b.device, b.quantization, b.hf_token, b.max_new_tokens) == ("auto", None, None, 1536)
+    assert (b.device, b.quantization, b.hf_token, b.max_new_tokens) == ("auto", None, None, 4096)
 
 
 def test_create_backend_local_passes_settings():
@@ -54,3 +56,46 @@ def test_cli_extract_unreadable_model_output(monkeypatch, capsys, tmp_path):
     monkeypatch.setattr("receipt_extractor.__main__.create_backend", lambda s: FakeBackend(["nope"]))
     assert main(["extract", str(photo)]) == 1
     assert "Couldn't read a receipt" in capsys.readouterr().err
+
+
+def test_cli_extract_cut_off_reply(monkeypatch, capsys, tmp_path):
+    from receipt_extractor.backends.base import ReplyCutOff
+
+    photo = tmp_path / "r.png"
+    photo.write_bytes(image_bytes("PNG"))
+    monkeypatch.setattr("receipt_extractor.__main__.create_backend",
+                        lambda s: FakeBackend(generate_error=ReplyCutOff("cut off")))
+    assert main(["extract", str(photo)]) == 1
+    assert "cut off" in capsys.readouterr().err
+
+
+def test_cli_explains_a_config_problem_without_a_traceback(monkeypatch, capsys, tmp_path):
+    photo = tmp_path / "r.png"
+    photo.write_bytes(image_bytes("PNG"))
+    monkeypatch.setattr("receipt_extractor.__main__.create_backend",
+                        lambda s: FakeBackend(load_error=ConfigError("DEVICE=cuda but no NVIDIA GPU is visible.")))
+    assert main(["extract", str(photo)]) == 1
+    assert capsys.readouterr().err == "DEVICE=cuda but no NVIDIA GPU is visible.\n"
+
+
+def test_cli_explains_bad_settings_without_a_traceback(monkeypatch, capsys, tmp_path):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("BACKEND", "remote")
+    assert main([]) == 1
+    assert "BACKEND=remote needs REMOTE_BASE_URL and REMOTE_MODEL." in capsys.readouterr().err
+    monkeypatch.setenv("BACKEND", "local")
+    monkeypatch.setenv("PORT", "eighty")
+    assert main([]) == 1
+    assert "PORT" in capsys.readouterr().err
+
+
+def test_cli_output_survives_a_windows_redirect(monkeypatch, tmp_path):
+    """`extract r.jpg > out.json` on Windows writes in a legacy encoding that lacks many letters."""
+    photo = tmp_path / "r.png"
+    photo.write_bytes(image_bytes("PNG"))
+    reply = json.dumps(json.loads(SAMPLE_OUTPUT) | {"merchant": {"name": "Żabka"}})
+    monkeypatch.setattr("receipt_extractor.__main__.create_backend", lambda s: FakeBackend([reply]))
+    raw = io.BytesIO()
+    monkeypatch.setattr("sys.stdout", io.TextIOWrapper(raw, encoding="cp1252", write_through=True))
+    assert main(["extract", str(photo)]) == 0
+    assert json.loads(raw.getvalue().decode("utf-8"))["merchant"]["name"] == "Żabka"

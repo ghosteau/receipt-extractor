@@ -1,3 +1,5 @@
+import io
+
 import pytest
 from PIL import Image
 
@@ -53,10 +55,19 @@ def test_huge_photo_downscaled_to_pixel_cap():
 
 
 def test_phone_jpeg_with_embedded_second_image_loads():
-    import io
-
     first, second = Image.new("RGB", (60, 40), "white"), Image.new("RGB", (30, 20), "black")
     buffer = io.BytesIO()
     first.save(buffer, format="MPO", save_all=True, append_images=[second])
     image = load_image(buffer.getvalue(), "image/jpeg")
     assert image.mode == "RGB" and image.size == (60, 40)
+
+
+def test_odd_image_content_types_are_accepted_when_the_bytes_are_fine():
+    for content_type in ("image/jpg", "image/pjpeg", "image/heic-sequence", "", "IMAGE/JPEG; charset=binary"):
+        assert load_image(image_bytes("JPEG"), content_type).size == (50, 50)
+
+
+def test_transparent_background_becomes_white():
+    buffer = io.BytesIO()
+    Image.new("RGBA", (20, 20), (0, 0, 0, 0)).save(buffer, format="PNG")
+    assert load_image(buffer.getvalue()).getpixel((5, 5)) == (255, 255, 255)
