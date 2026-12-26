@@ -9,7 +9,7 @@ httpx2 = pytest.importorskip("httpx2")
 
 from huggingface_hub.errors import GatedRepoError  # noqa: E402
 
-from receipt_extractor.backends.base import BackendUnavailable, ReplyCutOff  # noqa: E402
+from receipt_extractor.backends.base import BackendUnavailable, ReplyCutOff, ReplyStuck  # noqa: E402
 from receipt_extractor.backends.hardware import ConfigError  # noqa: E402
 from receipt_extractor.backends.local import LocalBackend  # noqa: E402
 
@@ -129,6 +129,45 @@ def test_reply_that_hits_the_token_limit_is_cut_off(monkeypatch):
     backend = loaded(monkeypatch, FakeTorchModel(new_tokens=3), max_new_tokens=3)
     with pytest.raises(ReplyCutOff):
         backend.generate(IMG, "P")
+
+
+ONE_ITEM = list(range(100, 145))  # an item takes about 45 tokens
+
+
+class FakeModelThatWrites(FakeTorchModel):
+    """Writes the given tokens in steps, and stops when told to, like the real thing."""
+
+    def __init__(self, tokens):
+        super().__init__()
+        self.tokens = tokens
+
+    def generate(self, input_ids, stopping_criteria=(), **kwargs):
+        for end in range(1, len(self.tokens) + 1):
+            ids = torch.cat([input_ids, torch.tensor([self.tokens[:end]])], dim=1)
+            if any(bool(stop(ids, None).all()) for stop in stopping_criteria):
+                break
+        self.written = end
+        return ids
+
+
+def test_a_model_stuck_on_one_item_is_stopped_early(monkeypatch):
+    """Given a sideways photo, Gemma wrote the same made-up item for six minutes."""
+    model = FakeModelThatWrites([1, 2, 3] + ONE_ITEM * 90)
+    with pytest.raises(ReplyStuck):
+        loaded(monkeypatch, model, max_new_tokens=9000).generate(IMG, "P")
+    assert model.written < 1600
+
+
+def test_a_model_stuck_on_one_character_is_stopped_early(monkeypatch):
+    model = FakeModelThatWrites([1, 2, 3] + [7] * 4000)
+    with pytest.raises(ReplyStuck):
+        loaded(monkeypatch, model, max_new_tokens=9000).generate(IMG, "P")
+    assert model.written < 500
+
+
+def test_buying_twenty_of_the_same_thing_is_not_stuck(monkeypatch):
+    model = FakeModelThatWrites([1, 2, 3] + ONE_ITEM * 20 + [4, 5])
+    assert loaded(monkeypatch, model, max_new_tokens=9000).generate(IMG, "P") == "905 new tokens"
 
 
 def test_gpu_out_of_memory_is_unavailable(monkeypatch):

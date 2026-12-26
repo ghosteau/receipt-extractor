@@ -52,6 +52,7 @@ class Extractor:
             ExtractorBusy: The deadline passed while waiting for another receipt.
             ExtractionError: The model never replied with usable receipt data.
             ReplyCutOff: The model's reply hit its length limit.
+            ReplyStuck: The model kept repeating itself, usually over a sideways or blurry photo.
             BackendUnavailable: The model can't be reached or can't answer.
         """
         for attempt in range(self.max_attempts):

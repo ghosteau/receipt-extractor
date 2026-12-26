@@ -209,6 +209,7 @@ Every error is `{"detail": "..."}`, with a sentence you can show to a person.
 | 413 | The photo is over the size limit | Send a smaller one, or raise `MAX_UPLOAD_MB` |
 | 415 | Not a JPEG, PNG, WebP or HEIC | Convert it |
 | 422 | No file, a damaged photo, or no receipt could be read from it | Take a clearer photo |
+| 422 | The model got stuck repeating itself | Turn the photo upright, or take a clearer one |
 | 422 | The reply was cut off (a very long receipt) | Raise `MAX_NEW_TOKENS` |
 | 500 | A bug | Look at the server's log |
 | 503 | The model is loading, failed to load, out of memory, busy, or unreachable | Read `detail`; often just try again |

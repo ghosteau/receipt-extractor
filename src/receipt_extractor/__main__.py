@@ -12,7 +12,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from receipt_extractor.backends import BackendUnavailable, create_backend
-from receipt_extractor.backends.base import ReplyCutOff
+from receipt_extractor.backends.base import ReplyCutOff, ReplyStuck
 from receipt_extractor.backends.hardware import ConfigError
 from receipt_extractor.config import Settings
 from receipt_extractor.extractor import ExtractionError, Extractor
@@ -56,6 +56,8 @@ def _extract(settings: Settings, photo: Path) -> int:
         receipt = Extractor(backend).extract(image)
     except ExtractionError:
         return _fail("Couldn't read a receipt from this image. Try a clearer photo.")
+    except ReplyStuck:
+        return _fail("The model got stuck repeating itself. Is the photo sideways or blurry?")
     except ReplyCutOff:
         return _fail("The model's reply was cut off before it finished the receipt. Raise MAX_NEW_TOKENS.")
     except (BackendUnavailable, ConfigError) as exc:

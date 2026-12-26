@@ -18,7 +18,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
-from receipt_extractor.backends.base import Backend, BackendUnavailable, DeadlineExceeded, ReplyCutOff
+from receipt_extractor.backends.base import Backend, BackendUnavailable, DeadlineExceeded, ReplyCutOff, ReplyStuck
 from receipt_extractor.backends.hardware import ConfigError
 from receipt_extractor.config import Settings
 from receipt_extractor.extractor import ExtractionError, Extractor, ExtractorBusy
@@ -209,6 +209,12 @@ def create_app(settings: Settings, backend: Backend, *, load_in_background: bool
             raise HTTPException(503, "Busy reading another receipt. Try again in a moment.") from None
         except BackendUnavailable as exc:
             raise HTTPException(503, str(exc)) from None
+        except ReplyStuck:
+            raise HTTPException(
+                422,
+                "The model got stuck repeating itself. The photo may be sideways or blurry: "
+                "turn it upright or take a clearer one.",
+            ) from None
         except ReplyCutOff:
             raise HTTPException(
                 422,

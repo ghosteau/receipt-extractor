@@ -69,6 +69,17 @@ def test_cli_extract_cut_off_reply(monkeypatch, capsys, tmp_path):
     assert "cut off" in capsys.readouterr().err
 
 
+def test_cli_extract_stuck_model_says_to_check_the_photo(monkeypatch, capsys, tmp_path):
+    from receipt_extractor.backends.base import ReplyStuck
+
+    photo = tmp_path / "r.png"
+    photo.write_bytes(image_bytes("PNG"))
+    monkeypatch.setattr("receipt_extractor.__main__.create_backend",
+                        lambda s: FakeBackend(generate_error=ReplyStuck("stuck")))
+    assert main(["extract", str(photo)]) == 1
+    assert "sideways" in capsys.readouterr().err
+
+
 def test_cli_explains_a_config_problem_without_a_traceback(monkeypatch, capsys, tmp_path):
     photo = tmp_path / "r.png"
     photo.write_bytes(image_bytes("PNG"))

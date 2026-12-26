@@ -28,6 +28,10 @@ class ReplyCutOff(Exception):
     """
 
 
+class ReplyStuck(ReplyCutOff):
+    """The model kept repeating itself and was stopped. Usually the photo is sideways or blurry."""
+
+
 class Backend(Protocol):
     """Something that can run a vision model.
 
@@ -57,6 +61,7 @@ class Backend(Protocol):
 
         Raises:
             ReplyCutOff: The reply hit the length limit.
+            ReplyStuck: The model kept repeating itself.
             DeadlineExceeded: The deadline passed first.
             BackendUnavailable: The model can't be reached or can't answer.
         """

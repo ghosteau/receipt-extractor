@@ -6,7 +6,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 from receipt_extractor.api import create_app
-from receipt_extractor.backends.base import BackendUnavailable, DeadlineExceeded, ReplyCutOff
+from receipt_extractor.backends.base import BackendUnavailable, DeadlineExceeded, ReplyCutOff, ReplyStuck
 from receipt_extractor.config import Settings
 from receipt_extractor.extractor import Extractor, ExtractorBusy
 from receipt_extractor.images import load_image
@@ -106,6 +106,15 @@ def test_cut_off_reply_is_422():
     assert response.status_code == 422
     assert response.json()["detail"] == (
         "The model's reply was cut off before it finished the receipt. Raise MAX_NEW_TOKENS and try again.")
+
+
+def test_stuck_model_is_422_and_says_to_check_the_photo():
+    with client_for(FakeBackend(generate_error=ReplyStuck("stuck"))) as client:
+        response = post(client, image_bytes("PNG"))
+    assert response.status_code == 422
+    assert response.json()["detail"] == (
+        "The model got stuck repeating itself. The photo may be sideways or blurry: "
+        "turn it upright or take a clearer one.")
 
 
 def test_busy_is_503(monkeypatch):

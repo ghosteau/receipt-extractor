@@ -8,7 +8,7 @@ import time
 
 from PIL import Image
 
-from receipt_extractor.backends.base import BackendUnavailable, DeadlineExceeded, ReplyCutOff
+from receipt_extractor.backends.base import BackendUnavailable, DeadlineExceeded, ReplyCutOff, ReplyStuck
 from receipt_extractor.backends.hardware import ConfigError, resolve_device, resolve_quantization
 
 
@@ -26,17 +26,39 @@ def _is_access_error(exc: BaseException) -> bool:
     return False
 
 
-def _stop_at(deadline: float):
-    """Make the model stop writing once the deadline passes, instead of holding the GPU."""
+# A model that can't make out a photo may write the same thing over and over until it runs out of room.
+# People do buy many of one thing, so only a long run of exact repeats counts as stuck.
+STUCK_REPEATS = 30
+STUCK_MIN_TOKENS = 300
+LONGEST_REPEAT = 120  # tokens; one item takes about 45
+
+
+def _is_stuck(tokens: list[int]) -> bool:
+    """True if the reply ends in the same few tokens repeated many times."""
+    for length in range(1, LONGEST_REPEAT + 1):
+        run = max(length * STUCK_REPEATS, STUCK_MIN_TOKENS)
+        if len(tokens) < run:
+            return False
+        tail = tokens[-run:]
+        if tail[length:] == tail[:-length]:
+            return True
+    return False
+
+
+def _stop_early(prompt_length: int, deadline: float | None):
+    """Make the model stop once the deadline passes or it gets stuck, instead of holding the GPU."""
     import torch
     from transformers import StoppingCriteria, StoppingCriteriaList
 
-    class StopAtDeadline(StoppingCriteria):
+    class StopEarly(StoppingCriteria):
         def __call__(self, input_ids, scores, **kwargs):
-            late = time.monotonic() >= deadline
-            return torch.full((input_ids.shape[0],), late, dtype=torch.bool, device=input_ids.device)
+            stop = deadline is not None and time.monotonic() >= deadline
+            written = input_ids.shape[1] - prompt_length
+            if not stop and written % 50 == 0:  # often enough, without slowing down every token
+                stop = _is_stuck(input_ids[0, prompt_length:].tolist())
+            return torch.full((input_ids.shape[0],), stop, dtype=torch.bool, device=input_ids.device)
 
-    return StoppingCriteriaList([StopAtDeadline()])
+    return StoppingCriteriaList([StopEarly()])
 
 
 def _prepare_gpu() -> None:
@@ -151,9 +173,12 @@ class LocalBackend:
         inputs = self._processor.apply_chat_template(
             messages, add_generation_prompt=True, tokenize=True, return_dict=True, return_tensors="pt"
         ).to(self._model.device, dtype=self._dtype)
-        options: dict = {"max_new_tokens": self.max_new_tokens, "do_sample": False}
-        if deadline is not None:
-            options["stopping_criteria"] = _stop_at(deadline)
+        prompt_length = inputs["input_ids"].shape[1]
+        options: dict = {
+            "max_new_tokens": self.max_new_tokens,
+            "do_sample": False,
+            "stopping_criteria": _stop_early(prompt_length, deadline),
+        }
         try:
             with torch.inference_mode():
                 output = self._model.generate(**inputs, **options)
@@ -162,9 +187,11 @@ class LocalBackend:
             raise BackendUnavailable(
                 "The GPU ran out of memory. Close other programs using it, or choose a smaller model."
             ) from None
+        new_tokens = output[0, prompt_length:]
+        if _is_stuck(new_tokens.tolist()):
+            raise ReplyStuck("The model got stuck repeating itself.")
         if deadline is not None and time.monotonic() >= deadline:
             raise DeadlineExceeded("The model ran out of time reading this receipt.")
-        new_tokens = output[0, inputs["input_ids"].shape[1]:]
         if len(new_tokens) >= self.max_new_tokens:
             raise ReplyCutOff(f"The model's reply hit the limit of {self.max_new_tokens} tokens.")
         return self._processor.decode(new_tokens, skip_special_tokens=True)
