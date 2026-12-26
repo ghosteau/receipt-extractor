@@ -6,7 +6,8 @@
 3. Correct each draft by hand and rename it <photo>.json. That is the right answer.
 4. Run again without --write-drafts to get one row of scores per model.
 
-A receipt the model fails on scores zero. Fields an answer leaves blank aren't scored.
+A receipt the model fails on scores zero. Fields an answer leaves blank aren't scored,
+except the card: leave it blank only if the receipt shows no card number.
 """
 
 import argparse

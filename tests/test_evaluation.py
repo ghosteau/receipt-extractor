@@ -55,3 +55,9 @@ def test_items_scored_as_multiset_of_totals():
 def test_store_names_match_despite_punctuation_or_extra_words(printed, read, score):
     expected = Receipt(merchant=Merchant(name=printed))
     assert score_receipt(expected, Receipt(merchant=Merchant(name=read)))["merchant"] == score
+
+
+def test_making_up_a_card_number_scores_zero():
+    cash = Receipt(payment={"method": "cash"})
+    assert score_receipt(cash, Receipt(payment={"card_last4": "1234"}))["card"] == 0.0
+    assert score_receipt(cash, Receipt())["card"] == 1.0

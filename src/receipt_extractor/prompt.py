@@ -4,6 +4,7 @@ from receipt_extractor.schema import Category
 
 _CATEGORIES = ", ".join(c.value for c in Category)
 
+# No sample values here, only formats: small models copy a sample into the answer when they find nothing.
 EXTRACTION_PROMPT = f"""You are reading a photo of a store receipt.
 Reply with exactly one JSON object and nothing else: no explanation and no code fences.
 
@@ -19,7 +20,7 @@ Use exactly this shape:
   "subtotal": "0.00" or null,
   "tax": "0.00" or null,
   "total": "0.00" or null,
-  "payment": {{"method": "cash", "card", "gift_card", "mobile", "other" or null, "card_last4": "1234" or null}}
+  "payment": {{"method": "cash", "card", "gift_card", "mobile", "other" or null, "card_last4": string or null}}
 }}
 
 Rules:
@@ -31,7 +32,8 @@ Rules:
 - purchased_at is the date and time printed on the receipt, in 24-hour time, with no time zone.
   If only the date is printed, give just "YYYY-MM-DD".
 - subtotal is the amount before tax; total is the final amount charged.
-- card_last4 is only the last 4 digits of the card number. Never write more digits than that.
+- card_last4 is the last 4 digits printed for the card, usually after a row of * or X. If no card number is
+  printed, as when paying with cash, use null. Never write more than 4 digits.
 - category must be one of: {_CATEGORIES}.
 - Write the JSON on one line, without indentation.
 """

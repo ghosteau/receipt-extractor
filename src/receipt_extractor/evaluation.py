@@ -25,6 +25,7 @@ def score_receipt(expected: Receipt, actual: Receipt) -> dict[str, float]:
     """Score each field 1.0 if right and 0.0 if wrong, and "items" by the share of prices found.
 
     Fields the hand-checked receipt leaves blank are not scored, so they're missing from the result.
+    The exception is the card: a model that reports one where none is printed is wrong.
     Store names match despite case, punctuation or extra words, and dates ignore the time.
     """
     pairs: dict[str, tuple[Any, Any]] = {
@@ -32,9 +33,10 @@ def score_receipt(expected: Receipt, actual: Receipt) -> dict[str, float]:
         "subtotal": (expected.subtotal, actual.subtotal),
         "tax": (expected.tax, actual.tax),
         "total": (expected.total, actual.total),
-        "card": (expected.payment.card_last4, actual.payment.card_last4),
     }
     scores = {key: float(want == got) for key, (want, got) in pairs.items() if want is not None}
+    # Always scored: a blank here means no card number is printed, and inventing one is a serious mistake.
+    scores["card"] = float(expected.payment.card_last4 == actual.payment.card_last4)
     if expected.merchant.name is not None:
         scores["merchant"] = float(_same_store(expected.merchant.name, actual.merchant.name))
 
