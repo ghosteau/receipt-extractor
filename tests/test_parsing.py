@@ -94,3 +94,10 @@ def test_pathological_json_is_a_parse_error():
 def test_absurd_money_value_is_blanked_with_warning():
     r = parse_receipt(json.dumps(json.loads(SAMPLE_OUTPUT) | {"total": "1e30"}))
     assert r.total is None and "Couldn't read total; left blank." in r.warnings
+
+
+def test_items_may_leave_out_what_is_not_printed():
+    receipt = parse_receipt('{"items": [{"description": "MILK", "total": "3.49"}], "total": "3.49"}')
+    item = receipt.items[0]
+    assert (item.quantity, item.unit_price, item.category) == (None, None, None)
+    assert receipt.warnings == []

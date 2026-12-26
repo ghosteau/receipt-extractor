@@ -17,3 +17,8 @@ def test_every_category_is_offered():
 def test_no_example_amounts_for_a_model_to_copy():
     """Given "0.00" as the example, a small model reported a $13.92 lunch as costing 0.00."""
     assert not re.search(r"\d\.\d", EXTRACTION_PROMPT + RETRY_PROMPT)
+
+
+def test_says_where_an_items_price_goes():
+    """Left unsaid, Gemma put every price in unit_price and left total blank."""
+    assert "price printed for its line goes in total" in EXTRACTION_PROMPT

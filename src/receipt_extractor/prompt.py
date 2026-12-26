@@ -26,6 +26,9 @@ Use exactly this shape:
 Rules:
 - Copy what is printed. Never guess. If something is missing, cut off or unreadable, use null.
 - Include every purchased line item, in the order printed, with its description as printed.
+  Fees and deposits are items too.
+- An item's price printed for its line goes in total. unit_price is only for a price per unit or per
+  weight that is printed as well; otherwise it is null.
 - Write money as a string in quotes, with a point and two decimals and no currency symbol.
 - Discounts, coupons and savings lines are items with a negative total (starting with -) and category "discount".
 - quantity is the count or weight printed for the line, or null if none is printed.
