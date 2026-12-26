@@ -15,8 +15,11 @@ def _date(value: str | None) -> str | None:
 
 
 def score_receipt(expected: Receipt, actual: Receipt) -> dict[str, float]:
-    """1.0 or 0.0 per field, plus the share of expected item prices found. Fields the
-    hand-checked receipt leaves blank are not scored."""
+    """Score each field 1.0 if right and 0.0 if wrong, and "items" by the share of prices found.
+
+    Fields the hand-checked receipt leaves blank are not scored, so they're missing from the result.
+    Names are compared ignoring case and spacing, and dates ignoring the time.
+    """
     pairs: dict[str, tuple[Any, Any]] = {
         "merchant": (_name(expected.merchant.name), _name(actual.merchant.name)),
         "date": (_date(expected.purchased_at), _date(actual.purchased_at)),

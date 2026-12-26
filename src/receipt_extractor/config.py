@@ -7,6 +7,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    """Every setting, with its default. Each is read from the variable of the same name in capitals.
+
+    For example, `model_id` comes from MODEL_ID. Environment variables win over the .env file.
+    See .env.example for what each one does.
+    """
+
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore", protected_namespaces=()
     )

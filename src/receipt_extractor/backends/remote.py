@@ -11,6 +11,20 @@ from receipt_extractor.backends.base import BackendUnavailable, DeadlineExceeded
 
 
 class RemoteBackend:
+    """Uses a vision model on any server with an OpenAI-compatible chat API.
+
+    Ollama, llama.cpp, vLLM, LM Studio and Hugging Face Inference Endpoints all offer one. The
+    photo is sent to that server, so point it only at one you trust with your receipts.
+
+    Args:
+        base_url: The API's address, usually ending in /v1, such as "http://localhost:11434/v1".
+        model: The model's name on that server.
+        api_key: Sent as a bearer token, if the server needs one.
+        max_tokens: The longest reply to allow.
+        timeout: Seconds to wait for a reply when `generate` gets no deadline.
+        transport: Replaces the network connection in tests.
+    """
+
     name = "remote"
     device = "remote"
 
@@ -33,10 +47,12 @@ class RemoteBackend:
         self._client: httpx.Client | None = None
 
     def load(self) -> None:
+        """Prepare the connection. Doesn't contact the server, which may start later than this does."""
         headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
         self._client = httpx.Client(headers=headers, timeout=self.timeout, transport=self.transport)
 
     def generate(self, image: Image.Image, prompt: str, *, deadline: float | None = None) -> str:
+        """See `Backend.generate`. Sends the photo as a JPEG inside the request."""
         if self._client is None:
             self.load()
         buffer = io.BytesIO()

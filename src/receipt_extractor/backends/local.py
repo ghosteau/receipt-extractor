@@ -40,6 +40,20 @@ def _stop_at(deadline: float):
 
 
 class LocalBackend:
+    """Runs a Hugging Face vision model on this machine.
+
+    Works with any model that transformers can load as "image-text-to-text" and that has a chat
+    template. Models that need custom code from the Hub are refused by transformers.
+
+    Args:
+        model_id: The model's name on Hugging Face, such as "google/gemma-4-12B-it", or a local folder.
+        device: "auto", "cuda", "cpu" or "mps" (Apple). "auto" takes the first GPU it finds.
+        quantization: "4bit" or "8bit" to shrink the model to fit the GPU, or "none". By default,
+            4-bit on an NVIDIA GPU and none elsewhere.
+        hf_token: Only for gated models, and only if you haven't run `hf auth login`.
+        max_new_tokens: The longest reply to allow. A long grocery receipt can need over 3000 tokens.
+    """
+
     name = "local"
 
     def __init__(
@@ -60,6 +74,12 @@ class LocalBackend:
         self._dtype = None
 
     def load(self) -> None:
+        """Load the model into memory, downloading it first if this is the first run.
+
+        Raises:
+            ConfigError: The device or quantization isn't possible here, or the model is gated
+                and this account has no access. The message says what to do.
+        """
         import torch
         from transformers import AutoModelForImageTextToText, AutoProcessor, BitsAndBytesConfig
 
@@ -97,6 +117,7 @@ class LocalBackend:
         self.device = device
 
     def generate(self, image: Image.Image, prompt: str, *, deadline: float | None = None) -> str:
+        """See `Backend.generate`. Always picks the likeliest word, so the same photo gives the same reply."""
         if self._model is None or self._processor is None:
             raise BackendUnavailable("The model isn't loaded.")
         import torch

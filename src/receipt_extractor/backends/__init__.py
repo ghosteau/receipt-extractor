@@ -11,6 +11,7 @@ def _secret(value) -> str | None:
 
 
 def create_backend(settings: Settings) -> Backend:
+    """Build the backend the settings ask for. Loads nothing yet: call its `load` for that."""
     if settings.backend == "remote":
         from receipt_extractor.backends.remote import RemoteBackend
 

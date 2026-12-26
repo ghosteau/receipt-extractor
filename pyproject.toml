@@ -22,7 +22,7 @@ dependencies = [
 [project.optional-dependencies]
 local = [
     "torch>=2.5",
-    "transformers>=4.50",
+    "transformers>=5.0",
     "accelerate>=1.0",
     "bitsandbytes>=0.45; sys_platform != 'darwin'",
 ]

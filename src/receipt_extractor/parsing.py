@@ -24,6 +24,11 @@ def _is_receipt_shaped(value: Any) -> bool:
 
 
 def extract_json_object(text: str) -> dict[str, Any]:
+    """Find the receipt's JSON object in a reply that may also have prose or code fences around it.
+
+    Raises:
+        ParseError: There isn't one.
+    """
     cleaned = _FENCE.sub("", text)
     decoder = json.JSONDecoder()
     start = cleaned.find("{")
@@ -39,6 +44,7 @@ def extract_json_object(text: str) -> dict[str, Any]:
 
 
 def _render(loc: tuple[str | int, ...]) -> str:
+    """("items", 1, "total") -> "items[1].total"."""
     path = str(loc[0])
     for part in loc[1:]:
         path += f"[{part}]" if isinstance(part, int) else f".{part}"
@@ -46,6 +52,7 @@ def _render(loc: tuple[str | int, ...]) -> str:
 
 
 def _blank(data: dict[str, Any], loc: tuple[str | int, ...]) -> None:
+    """Remove the one value that failed validation, or its whole top-level field if it can't be found."""
     parent: Any = data
     for key in loc[:-1]:
         try:
@@ -63,6 +70,14 @@ def _blank(data: dict[str, Any], loc: tuple[str | int, ...]) -> None:
 
 
 def parse_receipt(text: str) -> Receipt:
+    """Read the model's reply into a Receipt.
+
+    One bad value doesn't cost the whole receipt: it's blanked, with a warning that names it.
+    Any warnings the model wrote itself are dropped.
+
+    Raises:
+        ParseError: The reply has no receipt in it.
+    """
     data = extract_json_object(text)
     data.pop("warnings", None)
     data = {key: value for key, value in data.items() if value is not None}

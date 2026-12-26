@@ -6,6 +6,11 @@ class ConfigError(Exception):
 
 
 def resolve_device(requested: str, cuda_available: bool, mps_available: bool) -> str:
+    """Turn the DEVICE setting into "cuda", "mps" or "cpu". "auto" prefers a GPU.
+
+    Raises:
+        ConfigError: That device isn't available here.
+    """
     if requested == "auto":
         if cuda_available:
             return "cuda"
@@ -18,6 +23,11 @@ def resolve_device(requested: str, cuda_available: bool, mps_available: bool) ->
 
 
 def resolve_quantization(requested: str | None, device: str) -> str:
+    """Turn the QUANTIZATION setting into "4bit", "8bit" or "none". By default, 4-bit on NVIDIA GPUs only.
+
+    Raises:
+        ConfigError: That device can't run a compressed model.
+    """
     if requested is None:
         return "4bit" if device == "cuda" else "none"
     if requested in ("4bit", "8bit") and device != "cuda":

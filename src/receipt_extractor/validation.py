@@ -12,6 +12,11 @@ def _mismatch(a: Decimal, b: Decimal) -> bool:
 
 
 def check_math(receipt: Receipt) -> list[str]:
+    """Compare the items with the subtotal, and the subtotal plus tax with the total.
+
+    Returns one plain-English sentence per problem, including amounts that couldn't be read.
+    An empty list means it all adds up.
+    """
     warnings: list[str] = []
     totals = [item.total for item in receipt.items]
     unreadable = sum(1 for t in totals if t is None)
