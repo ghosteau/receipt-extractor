@@ -234,7 +234,19 @@ Which model reads *your* receipts best is easier to measure than to guess.
    ```
 
 You get one row per model: seconds per receipt and the share of receipts where
-each field was right. `--models` compares any other Hugging Face models.
+each field was right. "Items" is the share of prices found. A card number counts as wrong if the
+model reports one that isn't printed, so leave `card_last4` as `null` when there's none.
+`--models` compares any other Hugging Face models.
+
+Results so far, on 13 openly licensed receipt photos from Wikimedia Commons, with an RTX 4070 (12 GB):
+
+| Model | Seconds | Store | Date | Subtotal | Tax | Total | Card | Items |
+|---|---|---|---|---|---|---|---|---|
+| Gemma 4 12B | 67 | 92% | 92% | 90% | 91% | 85% | 92% | 91% |
+| Granite Vision 3.3 2B | 25 | 100% | 42% | 70% | 64% | 69% | 69% | 63% |
+
+The prompt was adjusted using these same photos, so expect a little less on yours. Granite was
+scored just before the last adjustment. Llama 3.2 11B hasn't been scored yet.
 
 ## Development
 
