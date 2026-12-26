@@ -14,6 +14,9 @@ def _mismatch(a: Decimal, b: Decimal) -> bool:
 def check_math(receipt: Receipt) -> list[str]:
     """Compare the items with the subtotal, and the subtotal plus tax with the total.
 
+    Without a subtotal, the items plus tax are compared with the total instead. A total of zero is
+    flagged too: a receipt misread as all zeros would otherwise add up perfectly.
+
     Returns one plain-English sentence per problem, including amounts that couldn't be read.
     An empty list means it all adds up.
     """
@@ -39,6 +42,16 @@ def check_math(receipt: Receipt) -> list[str]:
         warnings.append("Couldn't read the receipt's subtotal.")
     if receipt.total is None:
         warnings.append("Couldn't read the receipt's total.")
+
+    elif receipt.total == 0:
+        warnings.append("The total is 0.00, which usually means the amounts weren't read. Check it by hand.")
+
+    if receipt.subtotal is None and receipt.total is not None and totals and not unreadable:
+        expected = sum(totals, receipt.tax or Decimal("0"))
+        if _mismatch(expected, receipt.total):
+            warnings.append(
+                f"Items plus tax come to {expected:.2f} but the receipt's total is {receipt.total:.2f}."
+            )
 
     if receipt.subtotal is not None and receipt.total is not None:
         expected = receipt.subtotal + (receipt.tax or Decimal("0"))

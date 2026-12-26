@@ -93,8 +93,12 @@ DEVICE=cpu
 MODEL_ID=ibm-granite/granite-vision-3.3-2b
 ```
 
-On an 8-core desktop CPU it reads a receipt in about 2 minutes. On a GPU, the same
-model takes about 30 seconds including loading.
+On an 8-core desktop CPU it reads a short receipt in about 2 minutes, and long ones take
+several times that, so raise `EXTRACT_TIMEOUT_S`.
+
+Check its results by hand. On 13 real receipts it got the total right on 69% and the date on
+42%, and it sometimes makes things up, such as a card number that isn't on the receipt. Use a
+bigger model, on a GPU or a server, for anything you rely on.
 
 **An Apple GPU.** `DEVICE=auto` picks it up (`mps`). Use a small model as for CPU.
 
@@ -185,6 +189,9 @@ login yet**, so only do this on a network you trust.
 - Money is always a string with two decimals (`"3.49"`), never a rounded float.
 - Anything the model couldn't read is `null`. It's told never to guess, but models do make
   mistakes, so treat the result as a draft and look at `warnings`.
+- Take the photo with the text upright. Phones usually record which way up they were, and
+  that's handled, but they can get it wrong when pointed straight down at a table. Given a
+  sideways photo, a small model may invent a receipt instead of saying it can't read it.
 - Discounts, coupons and savings are items with negative totals.
 - `category` is one of: produce, dairy, meat_seafood, bakery, pantry, frozen,
   beverages, snacks, alcohol, household, personal_care, discount, other.

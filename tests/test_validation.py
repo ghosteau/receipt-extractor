@@ -45,3 +45,28 @@ def test_unreadable_item_price_skips_item_check():
 
 def test_no_items_warns():
     assert check_math(make([], "2.99", "0.18", "3.17")) == ["Couldn't read any items."]
+
+
+def _receipt(prices, **amounts):
+    return Receipt(items=[{"description": "X", "total": p} for p in prices], **amounts)
+
+
+def test_a_total_of_zero_is_flagged():
+    """Zeros add up, so a receipt read as all zeros used to pass with no warning."""
+    warnings = check_math(_receipt(["0.00"], subtotal="0.00", tax="0.00", total="0.00"))
+    assert warnings == ["The total is 0.00, which usually means the amounts weren't read. Check it by hand."]
+
+
+def test_items_are_checked_against_the_total_when_no_subtotal_is_printed():
+    warnings = check_math(_receipt(["2.00", "3.00"], tax="0.40", total="9.99"))
+    assert "Items plus tax come to 5.40 but the receipt's total is 9.99." in warnings
+
+
+def test_no_mismatch_when_items_and_tax_reach_the_total_without_a_subtotal():
+    warnings = check_math(_receipt(["2.00", "3.00"], tax="0.40", total="5.40"))
+    assert warnings == ["Couldn't read the receipt's subtotal."]
+
+
+def test_an_unreadable_price_is_not_reported_as_a_mismatch_with_the_total():
+    warnings = check_math(_receipt(["2.00", None], total="9.99"))
+    assert not any("come to" in w for w in warnings)
