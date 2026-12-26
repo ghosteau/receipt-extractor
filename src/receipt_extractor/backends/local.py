@@ -39,6 +39,24 @@ def _stop_at(deadline: float):
     return StoppingCriteriaList([StopAtDeadline()])
 
 
+def _prepare_gpu() -> None:
+    """Keep attention from needing gigabytes it doesn't have to, and make running out of memory an error."""
+    import torch
+    from transformers.integrations import sdpa_attention
+
+    # Llama, Gemma and Granite share keys between attention heads. transformers hands that sharing to
+    # PyTorch, but only PyTorch's "flash" method supports it, and PyTorch for Windows is built without
+    # flash. It then silently falls back to a method whose memory grows with the square of the input:
+    # over 6 GB for one receipt photo. Declining the shortcut gets the efficient method instead, and
+    # the same answer.
+    if not torch.backends.cuda.is_flash_attention_available() and hasattr(sdpa_attention, "use_gqa_in_sdpa"):
+        sdpa_attention.use_gqa_in_sdpa = lambda *args, **kwargs: False
+
+    # Without a cap, Windows quietly continues in ordinary memory when the GPU's is full, and a
+    # 30-second receipt takes many minutes. PyTorch treats exactly 1.0 as no cap.
+    torch.cuda.set_per_process_memory_fraction(0.99)
+
+
 class LocalBackend:
     """Runs a Hugging Face vision model on this machine.
 
@@ -86,6 +104,8 @@ class LocalBackend:
         device = resolve_device(self.device, torch.cuda.is_available(), torch.backends.mps.is_available())
         quantization = resolve_quantization(self.quantization, device)
         dtype = torch.float16 if device == "mps" else torch.bfloat16
+        if device == "cuda":
+            _prepare_gpu()
 
         # use_kernels=False: transformers 5 otherwise downloads and runs extra kernel code from the
         # Hub at load time, which we don't want to trust implicitly (and which needs Triton, absent on Windows).

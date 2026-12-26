@@ -158,3 +158,56 @@ def test_processors_without_sections_are_left_alone(monkeypatch):
     image_processor = SimpleNamespace()
     loaded(monkeypatch, FakeTorchModel(), FakeProcessor(image_processor))
     assert not hasattr(image_processor, "do_pan_and_scan")
+
+
+def load_on_pretend_gpu(monkeypatch, *, flash: bool) -> dict:
+    """Load a fake model as if on an NVIDIA GPU, then run one attention step the way Llama, Gemma
+    and Granite do. Returns what transformers passed to PyTorch, and the two ways of computing it."""
+    from transformers.integrations import sdpa_attention
+
+    # Put transformers back as it was after the test.
+    monkeypatch.setattr(sdpa_attention, "use_gqa_in_sdpa", sdpa_attention.use_gqa_in_sdpa)
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "set_per_process_memory_fraction", lambda fraction: None)
+    monkeypatch.setattr(torch.backends.cuda, "is_flash_attention_available", lambda: flash)
+    monkeypatch.setattr(transformers.AutoProcessor, "from_pretrained", lambda *a, **k: FakeProcessor())
+    monkeypatch.setattr(transformers.AutoModelForImageTextToText, "from_pretrained", lambda *a, **k: FakeTorchModel())
+
+    # 4 heads that share 2 sets of keys: "grouped-query attention".
+    module = SimpleNamespace(num_key_value_groups=2, is_causal=True)
+    query, keys = torch.randn(1, 4, 6, 8), torch.randn(1, 2, 6, 8)
+    before, _ = sdpa_attention.sdpa_attention_forward(module, query, keys, keys, None)
+
+    LocalBackend("x/y", device="cuda", quantization="none").load()
+
+    passed = {}
+    real = torch.nn.functional.scaled_dot_product_attention
+
+    def spy(*args, **kwargs):
+        passed.update(kwargs)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(torch.nn.functional, "scaled_dot_product_attention", spy)
+    after, _ = sdpa_attention.sdpa_attention_forward(module, query, keys, keys, None)
+    return {"passed": passed, "before": before, "after": after}
+
+
+def test_without_flash_attention_the_memory_hungry_fallback_is_avoided(monkeypatch):
+    result = load_on_pretend_gpu(monkeypatch, flash=False)
+    assert not result["passed"].get("enable_gqa")
+    assert torch.allclose(result["before"], result["after"], atol=1e-5)
+
+
+def test_with_flash_attention_transformers_is_left_alone(monkeypatch):
+    assert load_on_pretend_gpu(monkeypatch, flash=True)["passed"]["enable_gqa"] is True
+
+
+def test_gpu_memory_is_capped_so_running_out_is_an_error_not_a_crawl(monkeypatch):
+    caps = []
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "set_per_process_memory_fraction", caps.append)
+    monkeypatch.setattr(transformers.AutoProcessor, "from_pretrained", lambda *a, **k: FakeProcessor())
+    monkeypatch.setattr(transformers.AutoModelForImageTextToText, "from_pretrained", lambda *a, **k: FakeTorchModel())
+    LocalBackend("x/y", device="cuda", quantization="none").load()
+    # PyTorch treats exactly 1.0 as "no cap".
+    assert len(caps) == 1 and 0.9 < caps[0] < 1
