@@ -204,11 +204,21 @@ class Payment(_Model):
     @field_validator("card_last4", mode="before")
     @classmethod
     def keep_last_four_digits(cls, value: Any) -> str | None:
-        """Drop everything but the last 4 digits, however much of the number the model wrote."""
+        """Drop everything but the last 4 digits, however much of the number the model wrote.
+
+        Refuses digits that can't come from a card, such as a barcode. A card shows 4 digits, or
+        more with some masked by * or X, or all 13 to 19.
+        """
         if value is None:
             return None
-        digits = re.sub(r"\D", "", str(value))
-        return digits[-4:] if len(digits) >= 4 else None
+        text = str(value)
+        digits = re.sub(r"\D", "", text)
+        if len(digits) < 4:
+            return None
+        masked = re.search(r"[*xX•]{2}", text)
+        if len(digits) > 4 and not masked and not 13 <= len(digits) <= 19:
+            raise ValueError("not a card number")
+        return digits[-4:]
 
 
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")

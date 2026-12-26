@@ -12,3 +12,8 @@ def test_no_example_card_number_for_a_model_to_copy():
 
 def test_every_category_is_offered():
     assert all(category.value in EXTRACTION_PROMPT for category in Category)
+
+
+def test_no_example_amounts_for_a_model_to_copy():
+    """Given "0.00" as the example, a small model reported a $13.92 lunch as costing 0.00."""
+    assert not re.search(r"\d\.\d", EXTRACTION_PROMPT + RETRY_PROMPT)

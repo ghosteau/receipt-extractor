@@ -14,20 +14,20 @@ Use exactly this shape:
   "purchased_at": "YYYY-MM-DDTHH:MM:SS" or "YYYY-MM-DD" or null,
   "currency": 3-letter currency code such as "USD", or null,
   "items": [
-    {{"description": string or null, "quantity": number or null, "unit_price": "0.00" or null,
-      "total": "0.00" or null, "category": one of the categories below, or null}}
+    {{"description": string or null, "quantity": number or null, "unit_price": money or null,
+      "total": money or null, "category": one of the categories below, or null}}
   ],
-  "subtotal": "0.00" or null,
-  "tax": "0.00" or null,
-  "total": "0.00" or null,
+  "subtotal": money or null,
+  "tax": money or null,
+  "total": money or null,
   "payment": {{"method": "cash", "card", "gift_card", "mobile", "other" or null, "card_last4": string or null}}
 }}
 
 Rules:
 - Copy what is printed. Never guess. If something is missing, cut off or unreadable, use null.
 - Include every purchased line item, in the order printed, with its description as printed.
-- Write money as strings with two decimals, like "3.49", with no currency symbol.
-- Discounts, coupons and savings lines are items with a negative total, like "-0.50", and category "discount".
+- Write money as a string in quotes, with a point and two decimals and no currency symbol.
+- Discounts, coupons and savings lines are items with a negative total (starting with -) and category "discount".
 - quantity is the count or weight printed for the line, or null if none is printed.
 - purchased_at is the date and time printed on the receipt, in 24-hour time, with no time zone.
   If only the date is printed, give just "YYYY-MM-DD".

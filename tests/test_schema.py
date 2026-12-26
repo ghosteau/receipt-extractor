@@ -107,3 +107,19 @@ def test_other_currency_symbols_are_ignored():
 def test_purchased_at_drops_time_zone_and_fractions_but_keeps_the_printed_time():
     for text in ("2026-12-13T14:32:00Z", "2026-12-13T14:32:00-05:00", "2026-12-13T14:32:00.123", "2026-12-13T14:32+0000"):
         assert Receipt(purchased_at=text).purchased_at == "2026-12-13T14:32:00"
+
+
+@pytest.mark.parametrize("number", ["070000113871", "12345", "0002 01 0024"])
+def test_a_number_that_cannot_be_a_card_is_refused(number):
+    """A small model once gave a product's barcode as the card number."""
+    with pytest.raises(ValidationError):
+        Payment(card_last4=number)
+
+
+@pytest.mark.parametrize("number", ["4821", "************4821", "XXXX XXXX XXXX 4821", "Visa ending 4821", "4111 1111 1111 4821", 4821])
+def test_real_card_formats_keep_the_last_four(number):
+    assert Payment(card_last4=number).card_last4 == "4821"
+
+
+def test_a_partly_masked_card_keeps_the_last_four():
+    assert Payment(card_last4="411111******4821").card_last4 == "4821"
