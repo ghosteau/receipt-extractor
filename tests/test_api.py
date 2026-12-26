@@ -209,3 +209,10 @@ def test_missing_file_field_gets_the_same_error_shape_as_everything_else():
         response = client.post("/receipts/extract", files={"photo": ("r.png", image_bytes("PNG"), "image/png")})
     assert response.status_code == 422
     assert response.json()["detail"] == 'Send the photo as a form upload in a field named "file".'
+
+
+def test_opening_the_bare_address_leads_to_the_docs():
+    with client_for() as client:
+        response = client.get("/", follow_redirects=False)
+        assert response.status_code == 307 and response.headers["location"] == "/docs"
+        assert "/" not in client.get("/openapi.json").json()["paths"]

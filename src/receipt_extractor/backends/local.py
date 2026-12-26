@@ -132,6 +132,9 @@ class LocalBackend:
         image_processor = getattr(processor, "image_processor", None)
         if hasattr(image_processor, "do_pan_and_scan"):
             image_processor.do_pan_and_scan = True
+        # Gemma 4 has a detail setting instead: 1120 is its finest, which Google recommends for reading text.
+        if hasattr(image_processor, "max_soft_tokens"):
+            image_processor.max_soft_tokens = 1120
         model.eval()
         self._processor, self._model, self._dtype = processor, model, dtype
         self.device = device

@@ -211,3 +211,10 @@ def test_gpu_memory_is_capped_so_running_out_is_an_error_not_a_crawl(monkeypatch
     LocalBackend("x/y", device="cuda", quantization="none").load()
     # PyTorch treats exactly 1.0 as "no cap".
     assert len(caps) == 1 and 0.9 < caps[0] < 1
+
+
+def test_processors_with_adjustable_detail_are_set_to_the_finest(monkeypatch):
+    """Gemma 4 looks at a photo in 280 pieces by default, too coarse for a long receipt."""
+    image_processor = SimpleNamespace(max_soft_tokens=280)
+    loaded(monkeypatch, FakeTorchModel(), FakeProcessor(image_processor))
+    assert image_processor.max_soft_tokens == 1120

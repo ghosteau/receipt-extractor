@@ -15,7 +15,7 @@ from typing import Literal
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from receipt_extractor.backends.base import Backend, BackendUnavailable, DeadlineExceeded, ReplyCutOff
@@ -140,6 +140,10 @@ def create_app(settings: Settings, backend: Backend, *, load_in_background: bool
     @app.exception_handler(RequestValidationError)
     async def missing_file(request: Request, exc: RequestValidationError) -> JSONResponse:
         return JSONResponse({"detail": 'Send the photo as a form upload in a field named "file".'}, status_code=422)
+
+    @app.get("/", include_in_schema=False)
+    def home() -> RedirectResponse:
+        return RedirectResponse("/docs")
 
     @app.get("/health", response_model=Health, summary="Is the model ready?")
     def health() -> Health:

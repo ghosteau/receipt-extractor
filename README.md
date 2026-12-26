@@ -40,7 +40,7 @@ Windows (PowerShell):
 
 ```powershell
 py -3.12 -m venv .venv
-.venv\Scripts\python -m pip install torch --index-url https://download.pytorch.org/whl/cu128
+.venv\Scripts\python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
 .venv\Scripts\python -m pip install -e ".[local]"
 ```
 
@@ -48,7 +48,7 @@ Linux or macOS:
 
 ```bash
 python3.12 -m venv .venv
-.venv/bin/python -m pip install torch          # Linux with NVIDIA: add --index-url https://download.pytorch.org/whl/cu128
+.venv/bin/python -m pip install torch torchvision   # Linux with NVIDIA: add --index-url https://download.pytorch.org/whl/cu128
 .venv/bin/python -m pip install -e ".[local]"
 ```
 
@@ -71,6 +71,11 @@ The default model, Meta's Llama 3.2 11B Vision, is gated. Before the first run:
    token; never commit it.
 
 The first run downloads the model (about 21 GB) into your Hugging Face cache.
+
+If you live in the European Union, or your company is based there, Meta's license
+[doesn't cover you](https://huggingface.co/meta-llama/Llama-3.2-11B-Vision-Instruct/blob/main/USE_POLICY.md)
+for running this model. Use Google's Gemma 4 instead: `MODEL_ID=google/gemma-4-12B-it`. It's
+Apache-licensed, with no access request and no such restriction.
 
 ## Choosing your compute
 
@@ -126,6 +131,48 @@ To read one photo without starting the server:
 .venv\Scripts\python -m receipt_extractor extract path\to\receipt.jpg
 ```
 
+### Calling it from code
+
+It's an ordinary HTTP API: upload the photo as a form field named `file`.
+
+```python
+import httpx
+
+with open("receipt.jpg", "rb") as photo:
+    response = httpx.post(
+        "http://127.0.0.1:8000/receipts/extract",
+        files={"file": photo},
+        timeout=310,  # a little longer than the server's own limit
+    )
+
+if response.is_success:
+    receipt = response.json()
+    print(receipt["merchant"]["name"], receipt["total"])
+    for warning in receipt["warnings"]:
+        print("Check:", warning)
+else:
+    print(response.json()["detail"])
+```
+
+Every field and error is described at `/docs`, and `/openapi.json` can generate a client for
+most languages.
+
+You can also skip the server and use it as a Python library:
+
+```python
+from pathlib import Path
+
+from receipt_extractor.backends import create_backend
+from receipt_extractor.config import Settings
+from receipt_extractor.extractor import Extractor
+from receipt_extractor.images import load_image
+
+backend = create_backend(Settings())  # reads .env, like the server does
+backend.load()
+receipt = Extractor(backend).extract(load_image(Path("receipt.jpg").read_bytes()))
+print(receipt.total, receipt.warnings)
+```
+
 ### Scanning from your phone
 
 By default the API only accepts connections from the same computer. To use it
@@ -136,7 +183,8 @@ login yet**, so only do this on a network you trust.
 ## What comes back
 
 - Money is always a string with two decimals (`"3.49"`), never a rounded float.
-- Anything the model couldn't read is `null`. It's told never to guess.
+- Anything the model couldn't read is `null`. It's told never to guess, but models do make
+  mistakes, so treat the result as a draft and look at `warnings`.
 - Discounts, coupons and savings are items with negative totals.
 - `category` is one of: produce, dairy, meat_seafood, bakery, pantry, frozen,
   beverages, snacks, alcohol, household, personal_care, discount, other.
@@ -145,9 +193,21 @@ login yet**, so only do this on a network you trust.
   the model. That covers items not adding up to the subtotal, subtotal plus
   tax not matching the total, missing totals, and fields that couldn't be read.
 
-Errors: 413 (file too large), 415 (not a JPEG, PNG, WebP or HEIC), 422 (image
-or receipt unreadable), 503 (model loading, failed to load, or server
-unreachable), 504 (took too long).
+### Errors
+
+Every error is `{"detail": "..."}`, with a sentence you can show to a person.
+
+| Status | Meaning | What to do |
+|---|---|---|
+| 413 | The photo is over the size limit | Send a smaller one, or raise `MAX_UPLOAD_MB` |
+| 415 | Not a JPEG, PNG, WebP or HEIC | Convert it |
+| 422 | No file, a damaged photo, or no receipt could be read from it | Take a clearer photo |
+| 422 | The reply was cut off (a very long receipt) | Raise `MAX_NEW_TOKENS` |
+| 500 | A bug | Look at the server's log |
+| 503 | The model is loading, failed to load, out of memory, busy, or unreachable | Read `detail`; often just try again |
+| 504 | It took too long | Raise `EXTRACT_TIMEOUT_S`, which slow computers and CPUs may need |
+
+One receipt is read at a time. Requests that arrive meanwhile wait their turn.
 
 ## Comparing models on your own receipts
 
