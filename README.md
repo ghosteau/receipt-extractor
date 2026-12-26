@@ -220,8 +220,7 @@ Which model reads *your* receipts best is easier to measure than to guess.
    .venv\Scripts\python scripts/eval_models.py --write-drafts
    ```
 3. Open each `<photo>.draft.json`, fix anything wrong, and save it as `<photo>.json`.
-4. Compare Llama 3.2 11B Vision with Gemma 3 12B (accept Google's license on the
-   [Gemma page](https://huggingface.co/google/gemma-3-12b-it) first):
+4. Compare Llama 3.2 11B Vision with Gemma 4 12B:
    ```powershell
    .venv\Scripts\python scripts/eval_models.py
    ```
