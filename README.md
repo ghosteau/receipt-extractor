@@ -189,6 +189,9 @@ login yet**, so only do this on a network you trust.
 - Money is always a string with two decimals (`"3.49"`), never a rounded float.
 - Anything the model couldn't read is `null`. It's told never to guess, but models do make
   mistakes, so treat the result as a draft and look at `warnings`.
+- Fill the frame with the receipt, or crop the photo to it. Models see a limited amount of detail,
+  and table around the receipt wastes it. Gemma 4 couldn't read a 60-item receipt that filled a
+  third of the photo; cropped, it got the store, date, totals and card right, and 90% of the items.
 - Take the photo with the text upright. Phones usually record which way up they were, and
   that's handled, but they can get it wrong when pointed straight down at a table. Given a
   sideways photo, a small model may invent a receipt instead of saying it can't read it.
