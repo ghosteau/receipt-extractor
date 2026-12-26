@@ -39,3 +39,19 @@ def test_items_scored_as_multiset_of_totals():
     exp = Receipt(items=[{"total": "3.49"}, {"total": "3.49"}, {"total": "1.00"}])
     act = Receipt(items=[{"total": "3.49"}, {"total": "1.00"}, {"total": "2.00"}])
     assert score_receipt(exp, act)["items"] == pytest.approx(2 / 3)
+
+
+@pytest.mark.parametrize(
+    ("printed", "read", "score"),
+    [
+        ("Alexander's Hanover St.", "ALEXANDERS HANOVER ST", 1.0),
+        ("Walmart", "Walmart Supercenter", 1.0),
+        ("99¢ Only Stores", "99 Only Stores", 1.0),
+        ("Target", "Walmart", 0.0),
+        ("Target", "T", 0.0),
+        ("Target", "...", 0.0),
+    ],
+)
+def test_store_names_match_despite_punctuation_or_extra_words(printed, read, score):
+    expected = Receipt(merchant=Merchant(name=printed))
+    assert score_receipt(expected, Receipt(merchant=Merchant(name=read)))["merchant"] == score
