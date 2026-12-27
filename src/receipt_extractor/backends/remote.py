@@ -48,13 +48,16 @@ class RemoteBackend:
 
     def load(self) -> None:
         """Prepare the connection. Doesn't contact the server, which may start later than this does."""
+        self._connect()
+
+    def _connect(self) -> httpx.Client:
         headers = {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
         self._client = httpx.Client(headers=headers, timeout=self.timeout, transport=self.transport)
+        return self._client
 
     def generate(self, image: Image.Image, prompt: str, *, deadline: float | None = None) -> str:
         """See `Backend.generate`. Sends the photo as a JPEG inside the request."""
-        if self._client is None:
-            self.load()
+        client = self._client or self._connect()
         buffer = io.BytesIO()
         image.convert("RGB").save(buffer, format="JPEG", quality=90)
         data_url = "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
@@ -76,7 +79,7 @@ class RemoteBackend:
         if deadline is not None:
             timeout = max(0.001, min(timeout, deadline - time.monotonic()))
         try:
-            response = self._client.post(f"{self.base_url}/chat/completions", json=payload, timeout=timeout)
+            response = client.post(f"{self.base_url}/chat/completions", json=payload, timeout=timeout)
         except (httpx.ReadTimeout, httpx.WriteTimeout):
             raise DeadlineExceeded(f"The model server at {self.base_url} took too long to answer.") from None
         except httpx.HTTPError:

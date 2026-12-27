@@ -8,7 +8,7 @@ from receipt_extractor.schema import Receipt
 
 
 def _words(name: str | None) -> set[str]:
-    return set(re.findall(r"\w+", re.sub(r"['’]", "", name.lower()))) if name else set()
+    return set(re.findall(r"\w+", re.sub(r"['\u2019]", "", name.lower()))) if name else set()
 
 
 def _same_store(a: str | None, b: str | None) -> bool:

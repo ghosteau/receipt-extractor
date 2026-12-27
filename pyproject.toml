@@ -8,6 +8,18 @@ version = "0.1.0"
 description = "Receipt photo in, structured JSON out. Runs on your own GPU, CPU, or model server."
 readme = "README.md"
 requires-python = ">=3.12"
+authors = [{ name = "ghosteau" }]
+keywords = ["receipt", "ocr", "vision-language-model", "fastapi", "self-hosted"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: FastAPI",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+    "Typing :: Typed",
+]
 dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
@@ -28,7 +40,20 @@ local = [
     "accelerate>=1.0",
     "bitsandbytes>=0.45; sys_platform != 'darwin'",
 ]
-dev = ["pytest>=8"]
+# Exact versions, so that a new release can't fail the checks by itself. Dependabot moves them forward.
+dev = [
+    "mypy==2.5.0",
+    "pytest==9.2.0",
+    "pytest-cov==7.1.0",
+    "ruff==0.17.8",
+]
+
+[project.scripts]
+receipt-extractor = "receipt_extractor.__main__:main"
+
+[project.urls]
+Repository = "https://github.com/ghosteau/receipt-extractor"
+Issues = "https://github.com/ghosteau/receipt-extractor/issues"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/receipt_extractor"]
@@ -36,3 +61,45 @@ packages = ["src/receipt_extractor"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+addopts = "--strict-markers --strict-config"
+
+[tool.coverage.run]
+source = ["receipt_extractor"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90
+skip_covered = true
+show_missing = true
+
+[tool.ruff]
+line-length = 120
+src = ["src", "."]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", # pycodestyle and Pyflakes
+    "I",           # import order
+    "UP",          # outdated syntax
+    "B",           # likely bugs
+    "S",           # security
+    "C4", "SIM", "RET", "PTH", "LOG", "G", "RUF",
+]
+ignore = [
+    "S101",   # assert states what the type checker can't see
+    "SIM108", # an if-else is often clearer than a long one-line version
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"] # made-up tokens and addresses
+
+[tool.mypy]
+packages = ["receipt_extractor"]
+strict = true
+plugins = ["pydantic.mypy"]
+
+# Large or untyped, and only installed for the local backend. Skipping them gives the same result either way.
+[[tool.mypy.overrides]]
+module = ["accelerate.*", "bitsandbytes.*", "huggingface_hub.*", "torch.*", "transformers.*"]
+follow_imports = "skip"
+ignore_missing_imports = true

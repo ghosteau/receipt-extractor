@@ -12,7 +12,6 @@ from receipt_extractor.prompt import EXTRACTION_PROMPT, RETRY_PROMPT, WHICH_WAY_
 from receipt_extractor.schema import Receipt
 from receipt_extractor.validation import check_math
 
-
 # One word takes a second or two. A model that needs longer than this is rambling.
 QUESTION_LIMIT_S = 30.0
 SIDEWAYS_WARNING = "The photo looks sideways, so this may be wrong. Turn it upright and try again."

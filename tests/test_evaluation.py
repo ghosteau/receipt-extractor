@@ -11,13 +11,21 @@ from tests.fakes import SAMPLE_OUTPUT
 def test_perfect_match_scores_one():
     r = parse_receipt(SAMPLE_OUTPUT)
     assert score_receipt(r, r) == {
-        "merchant": 1.0, "date": 1.0, "subtotal": 1.0, "tax": 1.0, "total": 1.0, "card": 1.0, "items": 1.0}
+        "merchant": 1.0,
+        "date": 1.0,
+        "subtotal": 1.0,
+        "tax": 1.0,
+        "total": 1.0,
+        "card": 1.0,
+        "items": 1.0,
+    }
 
 
 def test_fields_are_compared_sensibly():
     exp = parse_receipt(SAMPLE_OUTPUT)
-    act = exp.model_copy(update={"total": Decimal("3.18"), "purchased_at": "2026-12-13",
-                                 "merchant": Merchant(name=" fresh  MART ")})
+    act = exp.model_copy(
+        update={"total": Decimal("3.18"), "purchased_at": "2026-12-13", "merchant": Merchant(name=" fresh  MART ")}
+    )
     s = score_receipt(exp, act)
     assert s["total"] == 0.0 and s["date"] == 1.0 and s["merchant"] == 1.0
 

@@ -31,7 +31,5 @@ def resolve_quantization(requested: str | None, device: str) -> str:
     if requested is None:
         return "4bit" if device == "cuda" else "none"
     if requested in ("4bit", "8bit") and device != "cuda":
-        raise ConfigError(
-            f"QUANTIZATION={requested} needs DEVICE=cuda (bitsandbytes only runs on NVIDIA GPUs)."
-        )
+        raise ConfigError(f"QUANTIZATION={requested} needs DEVICE=cuda (bitsandbytes only runs on NVIDIA GPUs).")
     return requested

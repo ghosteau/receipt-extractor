@@ -2,7 +2,7 @@
 
 import json
 import re
-from typing import Any
+from typing import Any, TypeGuard
 
 from pydantic import ValidationError
 
@@ -19,7 +19,7 @@ class ParseError(Exception):
     """The model's reply held no usable JSON object."""
 
 
-def _is_receipt_shaped(value: Any) -> bool:
+def _is_receipt_shaped(value: Any) -> TypeGuard[dict[str, Any]]:
     return isinstance(value, dict) and (not value or not _RECEIPT_KEYS.isdisjoint(value))
 
 

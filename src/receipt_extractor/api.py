@@ -10,14 +10,17 @@ import asyncio
 import logging
 import threading
 import time
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from receipt_extractor import __version__
 from receipt_extractor.backends.base import Backend, BackendUnavailable, DeadlineExceeded, ReplyCutOff, ReplyStuck
 from receipt_extractor.backends.hardware import ConfigError
 from receipt_extractor.config import Settings
@@ -80,15 +83,15 @@ class UploadLimitMiddleware:
     The endpoint can only check the size once the whole upload has been stored on disk.
     """
 
-    def __init__(self, app, max_bytes: int, detail: str) -> None:
+    def __init__(self, app: ASGIApp, max_bytes: int, detail: str) -> None:
         self.app = app
         self.max_bytes = max_bytes
         self.detail = detail
 
-    async def __call__(self, scope, receive, send) -> None:
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         received = 0
 
-        async def limited_receive():
+        async def limited_receive() -> Message:
             nonlocal received
             message = await receive()
             received += len(message.get("body", b""))
@@ -123,7 +126,7 @@ def create_app(settings: Settings, backend: Backend, *, load_in_background: bool
             app.state.status = "ready"
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI):
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.status = "loading"
         app.state.load_error = None
         if load_in_background:
@@ -132,7 +135,7 @@ def create_app(settings: Settings, backend: Backend, *, load_in_background: bool
             load_model()
         yield
 
-    app = FastAPI(title="Receipt Extractor", description=DESCRIPTION, lifespan=lifespan)
+    app = FastAPI(title="Receipt Extractor", version=__version__, description=DESCRIPTION, lifespan=lifespan)
     app.add_middleware(
         UploadLimitMiddleware, max_bytes=settings.max_upload_mb * MB + FORM_OVERHEAD_BYTES, detail=too_large
     )
@@ -167,7 +170,7 @@ def create_app(settings: Settings, backend: Backend, *, load_in_background: bool
         summary="Read a receipt photo",
     )
     async def extract_receipt(
-        file: UploadFile = File(description="A photo of one receipt: JPEG, PNG, WebP or HEIC."),
+        file: Annotated[UploadFile, File(description="A photo of one receipt: JPEG, PNG, WebP or HEIC.")],
     ) -> Receipt:
         """Upload a photo of one receipt and get its contents as JSON.
 

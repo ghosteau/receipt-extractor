@@ -6,6 +6,7 @@ unless this backend is actually used.
 
 import contextlib
 import time
+from typing import Any
 
 from PIL import Image
 
@@ -46,13 +47,13 @@ def _is_stuck(tokens: list[int]) -> bool:
     return False
 
 
-def _stop_early(prompt_length: int, deadline: float | None):
+def _stop_early(prompt_length: int, deadline: float | None) -> Any:
     """Make the model stop once the deadline passes or it gets stuck, instead of holding the GPU."""
     import torch
     from transformers import StoppingCriteria, StoppingCriteriaList
 
-    class StopEarly(StoppingCriteria):
-        def __call__(self, input_ids, scores, **kwargs):
+    class StopEarly(StoppingCriteria):  # type: ignore[misc]  # transformers isn't type-checked here
+        def __call__(self, input_ids: Any, scores: Any, **kwargs: Any) -> Any:
             stop = deadline is not None and time.monotonic() >= deadline
             written = input_ids.shape[1] - prompt_length
             if not stop and written % 50 == 0:  # often enough, without slowing down every token
@@ -110,9 +111,9 @@ class LocalBackend:
         self.quantization = quantization
         self.hf_token = hf_token or None
         self.max_new_tokens = max_new_tokens
-        self._model = None
-        self._processor = None
-        self._dtype = None
+        self._model: Any = None
+        self._processor: Any = None
+        self._dtype: Any = None
 
     def load(self) -> None:
         """Load the model into memory, downloading it first if this is the first run.
@@ -132,7 +133,7 @@ class LocalBackend:
 
         # use_kernels=False: transformers 5 otherwise downloads and runs extra kernel code from the
         # Hub at load time, which we don't want to trust implicitly (and which needs Triton, absent on Windows).
-        options: dict = {"dtype": dtype, "device_map": device, "token": self.hf_token, "use_kernels": False}
+        options: dict[str, Any] = {"dtype": dtype, "device_map": device, "token": self.hf_token, "use_kernels": False}
         if quantization == "4bit":
             options["quantization_config"] = BitsAndBytesConfig(
                 load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16
@@ -152,7 +153,7 @@ class LocalBackend:
             raise
         # Gemma 3 squashes the whole photo into one square unless told to also look at it in
         # sections, which makes a tall receipt unreadable. Other processors lack this switch.
-        image_processor = getattr(processor, "image_processor", None)
+        image_processor: Any = getattr(processor, "image_processor", None)
         if hasattr(image_processor, "do_pan_and_scan"):
             image_processor.do_pan_and_scan = True
         # Gemma 4 has a detail setting instead: 1120 is its finest, which Google recommends for reading text.
@@ -168,14 +169,12 @@ class LocalBackend:
             raise BackendUnavailable("The model isn't loaded.")
         import torch
 
-        messages = [
-            {"role": "user", "content": [{"type": "image", "image": image}, {"type": "text", "text": prompt}]}
-        ]
+        messages = [{"role": "user", "content": [{"type": "image", "image": image}, {"type": "text", "text": prompt}]}]
         inputs = self._processor.apply_chat_template(
             messages, add_generation_prompt=True, tokenize=True, return_dict=True, return_tensors="pt"
         ).to(self._model.device, dtype=self._dtype)
         prompt_length = inputs["input_ids"].shape[1]
-        options: dict = {
+        options: dict[str, Any] = {
             "max_new_tokens": self.max_new_tokens,
             "do_sample": False,
             "stopping_criteria": _stop_early(prompt_length, deadline),
@@ -199,7 +198,8 @@ class LocalBackend:
             raise DeadlineExceeded("The model ran out of time reading this receipt.")
         if len(new_tokens) >= self.max_new_tokens:
             raise ReplyCutOff(f"The model's reply hit the limit of {self.max_new_tokens} tokens.")
-        return self._processor.decode(new_tokens, skip_special_tokens=True)
+        reply: str = self._processor.decode(new_tokens, skip_special_tokens=True)
+        return reply
 
     def unload(self) -> None:
         """Free the model's memory, so another model can load in the same process."""

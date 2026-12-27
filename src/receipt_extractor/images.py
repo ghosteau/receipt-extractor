@@ -46,14 +46,17 @@ def load_image(data: bytes, content_type: str | None = None) -> Image.Image:
     if _claims_not_to_be_an_image(content_type):
         raise UnsupportedImageType(content_type)
     try:
-        image = Image.open(io.BytesIO(data))
-        image.load()
+        opened = Image.open(io.BytesIO(data))
+        # Before decoding, because Pillow hands some other formats to outside programs.
+        if opened.format not in ALLOWED_FORMATS:
+            raise UnsupportedImageType(opened.format or "unknown")
+        opened.load()
+    except UnsupportedImageType:
+        raise
     except Exception as exc:
         raise UnreadableImage(str(exc)) from exc
-    if image.format not in ALLOWED_FORMATS:
-        raise UnsupportedImageType(image.format or "unknown")
 
-    image = ImageOps.exif_transpose(image)
+    image: Image.Image = ImageOps.exif_transpose(opened)
     if image.has_transparency_data:
         # Converting straight to RGB would turn a clear background black and hide black text.
         image = image.convert("RGBA")
@@ -63,7 +66,5 @@ def load_image(data: bytes, content_type: str | None = None) -> Image.Image:
     width, height = image.size
     if width * height > MAX_PIXELS:
         scale = math.sqrt(MAX_PIXELS / (width * height))
-        image = image.resize(
-            (max(1, int(width * scale)), max(1, int(height * scale))), Image.Resampling.LANCZOS
-        )
+        image = image.resize((max(1, int(width * scale)), max(1, int(height * scale))), Image.Resampling.LANCZOS)
     return image

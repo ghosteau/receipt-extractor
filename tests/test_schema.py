@@ -105,7 +105,12 @@ def test_other_currency_symbols_are_ignored():
 
 
 def test_purchased_at_drops_time_zone_and_fractions_but_keeps_the_printed_time():
-    for text in ("2026-12-13T14:32:00Z", "2026-12-13T14:32:00-05:00", "2026-12-13T14:32:00.123", "2026-12-13T14:32+0000"):
+    for text in (
+        "2026-12-13T14:32:00Z",
+        "2026-12-13T14:32:00-05:00",
+        "2026-12-13T14:32:00.123",
+        "2026-12-13T14:32+0000",
+    ):
         assert Receipt(purchased_at=text).purchased_at == "2026-12-13T14:32:00"
 
 
@@ -116,10 +121,36 @@ def test_a_number_that_cannot_be_a_card_is_refused(number):
         Payment(card_last4=number)
 
 
-@pytest.mark.parametrize("number", ["4821", "************4821", "XXXX XXXX XXXX 4821", "Visa ending 4821", "4111 1111 1111 4821", 4821])
+@pytest.mark.parametrize(
+    "number", ["4821", "************4821", "XXXX XXXX XXXX 4821", "Visa ending 4821", "4111 1111 1111 4821", 4821]
+)
 def test_real_card_formats_keep_the_last_four(number):
     assert Payment(card_last4=number).card_last4 == "4821"
 
 
 def test_a_partly_masked_card_keeps_the_last_four():
     assert Payment(card_last4="411111******4821").card_last4 == "4821"
+
+
+@pytest.mark.parametrize("line", ["2 x 2X4X8 PREMIUM STUD", "2X PREMIUM STUD", "2 @ PREMIUM STUD"])
+def test_a_count_printed_in_front_of_the_name_is_the_quantity(line):
+    """Gemma read a hardware store's receipt perfectly, but left the count in the description."""
+    item = Item(description=line, unit_price="5.98", total="11.96")
+    assert item.quantity == 2 and item.description == line
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"description": "2X4X8 PREMIUM STUD", "unit_price": "5.98", "total": "5.98"},  # a size, not a count
+        {"description": "2 x STUD", "total": "11.96"},  # no unit price to confirm it with
+        {"description": "PREMIUM STUD", "unit_price": "5.98", "total": "11.96"},
+        {"description": "0 x STUD", "unit_price": "5.98", "total": "0.00"},
+    ],
+)
+def test_a_count_is_only_believed_if_the_prices_agree(fields):
+    assert Item(**fields).quantity is None
+
+
+def test_a_quantity_the_model_gave_is_left_alone():
+    assert Item(description="2 x STUD", quantity=3, unit_price="5.98", total="11.96").quantity == 3

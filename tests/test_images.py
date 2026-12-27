@@ -40,6 +40,13 @@ def test_unsupported_format_rejected():
         load_image(image_bytes("GIF"))
 
 
+def test_other_formats_are_refused_before_they_are_decoded():
+    """Pillow decodes PostScript by running Ghostscript, which an upload from a stranger must never reach."""
+    postscript = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\n%%EndComments\nshowpage\n"
+    with pytest.raises(UnsupportedImageType):
+        load_image(postscript, "image/jpeg")
+
+
 def test_garbage_bytes_unreadable():
     with pytest.raises(UnreadableImage):
         load_image(b"not an image", "image/jpeg")

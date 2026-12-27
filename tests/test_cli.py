@@ -20,8 +20,17 @@ def clean_env(monkeypatch):
 
 
 def test_create_backend_remote():
-    b = create_backend(Settings(_env_file=None, backend="remote", remote_base_url="http://s/v1",
-                                remote_model="m", remote_api_key="k", max_new_tokens=512, extract_timeout_s=30))
+    b = create_backend(
+        Settings(
+            _env_file=None,
+            backend="remote",
+            remote_base_url="http://s/v1",
+            remote_model="m",
+            remote_api_key="k",
+            max_new_tokens=512,
+            extract_timeout_s=30,
+        )
+    )
     assert isinstance(b, RemoteBackend)
     assert (b.base_url, b.model, b.api_key, b.max_tokens, b.timeout) == ("http://s/v1", "m", "k", 512, 30.0)
 
@@ -63,8 +72,9 @@ def test_cli_extract_cut_off_reply(monkeypatch, capsys, tmp_path):
 
     photo = tmp_path / "r.png"
     photo.write_bytes(image_bytes("PNG"))
-    monkeypatch.setattr("receipt_extractor.__main__.create_backend",
-                        lambda s: FakeBackend(generate_error=ReplyCutOff("cut off")))
+    monkeypatch.setattr(
+        "receipt_extractor.__main__.create_backend", lambda s: FakeBackend(generate_error=ReplyCutOff("cut off"))
+    )
     assert main(["extract", str(photo)]) == 1
     assert "cut off" in capsys.readouterr().err
 
@@ -74,8 +84,9 @@ def test_cli_extract_stuck_model_says_to_check_the_photo(monkeypatch, capsys, tm
 
     photo = tmp_path / "r.png"
     photo.write_bytes(image_bytes("PNG"))
-    monkeypatch.setattr("receipt_extractor.__main__.create_backend",
-                        lambda s: FakeBackend(generate_error=ReplyStuck("stuck")))
+    monkeypatch.setattr(
+        "receipt_extractor.__main__.create_backend", lambda s: FakeBackend(generate_error=ReplyStuck("stuck"))
+    )
     assert main(["extract", str(photo)]) == 1
     assert "sideways" in capsys.readouterr().err
 
@@ -83,8 +94,10 @@ def test_cli_extract_stuck_model_says_to_check_the_photo(monkeypatch, capsys, tm
 def test_cli_explains_a_config_problem_without_a_traceback(monkeypatch, capsys, tmp_path):
     photo = tmp_path / "r.png"
     photo.write_bytes(image_bytes("PNG"))
-    monkeypatch.setattr("receipt_extractor.__main__.create_backend",
-                        lambda s: FakeBackend(load_error=ConfigError("DEVICE=cuda but no NVIDIA GPU is visible.")))
+    monkeypatch.setattr(
+        "receipt_extractor.__main__.create_backend",
+        lambda s: FakeBackend(load_error=ConfigError("DEVICE=cuda but no NVIDIA GPU is visible.")),
+    )
     assert main(["extract", str(photo)]) == 1
     assert capsys.readouterr().err == "DEVICE=cuda but no NVIDIA GPU is visible.\n"
 

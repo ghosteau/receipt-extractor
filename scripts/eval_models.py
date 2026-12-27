@@ -103,7 +103,9 @@ def evaluate(model_id: str, images: dict[Path, Image.Image], answers: dict[Path,
         for key, value in result.items():
             scores[key].append(value)
         missed = [f"{key} {value:.0%}" if key == "items" else key for key, value in result.items() if value < 1]
-        print(f"  {photo.name}: {taken:.1f} s, " + (f"missed {', '.join(missed)}" if missed else "all right"), flush=True)
+        print(
+            f"  {photo.name}: {taken:.1f} s, " + (f"missed {', '.join(missed)}" if missed else "all right"), flush=True
+        )
     return {
         "model": model_id,
         "scored": len(seconds),

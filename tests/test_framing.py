@@ -1,8 +1,9 @@
 import pytest
-from PIL import Image, ImageChops, ImageDraw
+from PIL import Image, ImageChops
 
 from receipt_extractor.framing import find_receipt, frame
 from tests.fakes import DARK, PAPER, photo, receipt
+
 
 def shade(image: Image.Image, darkest: float) -> Image.Image:
     """Soft uneven light, darkest on one side."""
@@ -33,14 +34,17 @@ def test_finds_it_under_uneven_light():
     assert box is not None and box[0] <= left and box[2] >= right and box[1] <= top and box[3] >= bottom
 
 
-@pytest.mark.parametrize("scene", [
-    pytest.param(receipt((800, 1600)), id="a scan with no background"),
-    pytest.param(shade(receipt((800, 1600)), 0.45), id="a shadow across a scan is not the paper's edge"),
-    pytest.param(photo(receipt(), background=(232, 232, 230))[0], id="white paper on a white counter"),
-    pytest.param(Image.new("RGB", (1200, 1600), DARK), id="nothing there"),
-    pytest.param(Image.new("RGB", (10, 10), "white"), id="tiny"),
-    pytest.param(Image.new("RGB", (3000, 8), "white"), id="a sliver"),
-])
+@pytest.mark.parametrize(
+    "scene",
+    [
+        pytest.param(receipt((800, 1600)), id="a scan with no background"),
+        pytest.param(shade(receipt((800, 1600)), 0.45), id="a shadow across a scan is not the paper's edge"),
+        pytest.param(photo(receipt(), background=(232, 232, 230))[0], id="white paper on a white counter"),
+        pytest.param(Image.new("RGB", (1200, 1600), DARK), id="nothing there"),
+        pytest.param(Image.new("RGB", (10, 10), "white"), id="tiny"),
+        pytest.param(Image.new("RGB", (3000, 8), "white"), id="a sliver"),
+    ],
+)
 def test_keeps_the_whole_photo_when_unsure(scene):
     assert find_receipt(scene) is None
     assert frame(scene).image is scene

@@ -71,7 +71,7 @@ def _extract(settings: Settings, photo: Path) -> int:
 def main(argv: list[str] | None = None) -> int:
     """Run the command line. Returns the exit code: 0 for success, 1 for a problem already explained."""
     parser = argparse.ArgumentParser(
-        prog="receipt_extractor", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+        prog="receipt-extractor", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("serve", help="run the HTTP API (the default)")

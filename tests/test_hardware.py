@@ -32,5 +32,7 @@ def test_quantization_defaults():
 
 
 def test_bitsandbytes_needs_cuda():
-    with pytest.raises(ConfigError, match=r"QUANTIZATION=4bit needs DEVICE=cuda \(bitsandbytes only runs on NVIDIA GPUs\)\."):
+    with pytest.raises(
+        ConfigError, match=r"QUANTIZATION=4bit needs DEVICE=cuda \(bitsandbytes only runs on NVIDIA GPUs\)\."
+    ):
         resolve_quantization("4bit", "cpu")

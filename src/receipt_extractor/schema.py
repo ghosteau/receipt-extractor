@@ -14,14 +14,19 @@ import re
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, Self
 
 from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, field_validator, model_validator
+from pydantic.config import JsonDict
 
 CENT = Decimal("0.01")
 _CURRENCY_SYMBOLS_AND_SPACES = re.compile(r"[$€£¥\s]")
 # "12,50", "1.234,50" and "0,500", but not "1,234", where the comma separates thousands.
 _DECIMAL_COMMA = re.compile(r"[+-]?(?:(?:\d{1,3}(?:\.\d{3})+|\d+),\d{2}|0,\d+)")
+
+
+# "2 x STUD" and "2 @ STUD". The space after it keeps sizes such as "2X4X8" from counting.
+_LEADING_COUNT = re.compile(r"([1-9]\d{0,2})\s*[xX@]\s+\S")
 
 
 class Category(StrEnum):
@@ -168,8 +173,19 @@ class Item(_Model):
         text = str(value).strip().lower()
         for separator in (" & ", " and ", " ", "-"):
             text = text.replace(separator, "_")
-        text = re.sub(r"_+", "_", text)
-        return Category(text) if text in Category._value2member_map_ else Category.OTHER
+        try:
+            return Category(re.sub(r"_+", "_", text))
+        except ValueError:
+            return Category.OTHER
+
+    @model_validator(mode="after")
+    def count_in_description(self) -> Self:
+        """Fill in a quantity the model left in the description, if the prices confirm it."""
+        if self.quantity is None and self.unit_price and self.total is not None:
+            match = _LEADING_COUNT.match(self.description or "")
+            if match and int(match.group(1)) * self.unit_price == self.total:
+                self.quantity = Decimal(match.group(1))
+        return self
 
 
 _MOBILE_WORDS = ("apple pay", "google pay", "samsung pay", "paypal", "venmo", "mobile", "wallet")
@@ -226,7 +242,7 @@ _DATE_TIME = re.compile(
     r"(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2})?)(?:\.\d+)?\s*(?:Z|[+-]\d{2}:?\d{2})?", re.IGNORECASE
 )
 
-_EXAMPLE = {
+_EXAMPLE: JsonDict = {
     "merchant": {"name": "Fresh Mart", "address": "123 Main St, Columbus, OH", "phone": None},
     "purchased_at": "2026-12-13T14:32:00",
     "currency": "USD",

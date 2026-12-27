@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     device: Literal["auto", "cuda", "cpu", "mps"] = "auto"
     quantization: Literal["4bit", "8bit", "none"] | None = None
     hf_token: SecretStr | None = None
-    max_new_tokens: int = 4096
+    max_new_tokens: int = Field(4096, ge=1)
 
     # remote backend: any OpenAI-compatible server you run (Ollama, llama.cpp, vLLM, LM Studio...)
     remote_base_url: str | None = None
@@ -35,10 +35,10 @@ class Settings(BaseSettings):
     auto_crop: bool = True
 
     # the API itself
-    max_upload_mb: int = 15
-    extract_timeout_s: float = 300.0
+    max_upload_mb: int = Field(15, ge=1)
+    extract_timeout_s: float = Field(300.0, gt=0)
     host: str = "127.0.0.1"
-    port: int = 8000
+    port: int = Field(8000, ge=1, le=65535)
 
     @model_validator(mode="after")
     def remote_needs_a_server(self) -> "Settings":

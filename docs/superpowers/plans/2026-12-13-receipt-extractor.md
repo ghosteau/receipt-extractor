@@ -78,28 +78,35 @@ def test_money_accepts_strings_numbers_and_symbols():
     assert Item(total="$1,234.5").total == Decimal("1234.50")
     assert Item(total=3).total == Decimal("3.00")
 
+
 def test_money_from_float_is_exact():
     assert Item(total=0.1 + 0.2).total == Decimal("0.30")
+
 
 def test_money_trailing_minus_and_parentheses_are_negative():
     assert Item(total="0.50-").total == Decimal("-0.50")
     assert Item(total="(0.50)").total == Decimal("-0.50")
 
+
 def test_blank_strings_become_null():
     item = Item(description="", total="  ")
     assert item.description is None and item.total is None
 
+
 def test_money_serializes_as_two_decimal_string():
     assert Receipt(total="53.9").model_dump(mode="json")["total"] == "53.90"
+
 
 def test_quantity_serializes_as_number():
     dumped = Receipt(items=[{"quantity": "1"}, {"quantity": "1.25"}]).model_dump(mode="json")
     assert [i["quantity"] for i in dumped["items"]] == [1, 1.25]
 
+
 def test_card_last4_keeps_only_last_four_digits():
     assert Payment(card_last4="************4821").card_last4 == "4821"
     assert Payment(card_last4=4821).card_last4 == "4821"
     assert Payment(card_last4="21").card_last4 is None
+
 
 def test_category_normalizes_case_spacing_and_unknowns():
     assert Item(category="Dairy").category is Category.DAIRY
@@ -107,20 +114,24 @@ def test_category_normalizes_case_spacing_and_unknowns():
     assert Item(category="personal care").category is Category.PERSONAL_CARE
     assert Item(category="fruit").category is Category.OTHER
 
+
 def test_purchased_at_normalizes_iso_local():
     assert Receipt(purchased_at="2026-12-13T14:32").purchased_at == "2026-12-13T14:32:00"
     assert Receipt(purchased_at="2026-12-13 14:32:05").purchased_at == "2026-12-13T14:32:05"
     assert Receipt(purchased_at="2026-12-13").purchased_at == "2026-12-13"
+
 
 def test_purchased_at_rejects_timezones_and_other_formats():
     for bad in ("2026-12-13T14:32:00-05:00", "12/13/2026", "2026-13-45"):
         with pytest.raises(ValidationError):
             Receipt(purchased_at=bad)
 
+
 def test_currency_uppercases_three_letter_codes():
     assert Receipt(currency="usd").currency == "USD"
     with pytest.raises(ValidationError):
         Receipt(currency="dollars")
+
 
 def test_empty_receipt_has_defaults():
     r = Receipt()
@@ -169,27 +180,37 @@ def test_empty_receipt_has_defaults():
 def test_consistent_receipt_has_no_warnings():
     assert check_math(make(["3.49", "-0.50"], "2.99", "0.18", "3.17")) == []
 
+
 def test_items_not_matching_subtotal():
     assert check_math(make(["51.60"], "52.10", "1.84", "53.94")) == [
-        "Items add up to 51.60 but the receipt's subtotal is 52.10."]
+        "Items add up to 51.60 but the receipt's subtotal is 52.10."
+    ]
+
 
 def test_one_cent_rounding_is_allowed():
     assert check_math(make(["2.98"], "2.99", "0.18", "3.17")) == []
 
+
 def test_total_not_matching_subtotal_plus_tax():
     assert check_math(make(["2.99"], "2.99", "0.18", "3.27")) == [
-        "Subtotal plus tax is 3.17 but the receipt's total is 3.27."]
+        "Subtotal plus tax is 3.17 but the receipt's total is 3.27."
+    ]
+
 
 def test_missing_tax_counts_as_zero():
     assert check_math(make(["2.99"], "2.99", None, "2.99")) == []
+
 
 def test_missing_subtotal_and_total_warn():
     w = check_math(make(["2.99"], None, None, None))
     assert w == ["Couldn't read the receipt's subtotal.", "Couldn't read the receipt's total."]
 
+
 def test_unreadable_item_price_skips_item_check():
     assert check_math(make(["3.49", None], "9.99", "0.00", "9.99")) == [
-        "Couldn't read the price of 1 item(s), so the items weren't checked against the subtotal."]
+        "Couldn't read the price of 1 item(s), so the items weren't checked against the subtotal."
+    ]
+
 
 def test_no_items_warns():
     assert check_math(make([], "2.99", "0.18", "3.17")) == ["Couldn't read any items."]
@@ -234,17 +255,21 @@ def test_prompt_lists_every_category_and_key():
     for key in ("merchant", "purchased_at", "currency", "items", "subtotal", "tax", "total", "card_last4", "null"):
         assert key in EXTRACTION_PROMPT
 
+
 def test_parses_fenced_json():
     assert parse_receipt("```json\n" + SAMPLE_OUTPUT + "\n```").total == Decimal("3.17")
+
 
 def test_parses_json_surrounded_by_prose():
     r = parse_receipt("Here is the receipt:\n" + SAMPLE_OUTPUT + "\nHope that helps!")
     assert r.payment.card_last4 == "4821" and r.warnings == []
 
+
 def test_no_json_object_raises():
     for text in ("I can't read this receipt.", "[1, 2]", '{"total": '):
         with pytest.raises(ParseError):
             parse_receipt(text)
+
 
 def test_unreadable_field_is_blanked_with_warning():
     data = json.loads(SAMPLE_OUTPUT) | {"total": "abc", "purchased_at": "12/13/2026"}
@@ -253,6 +278,7 @@ def test_unreadable_field_is_blanked_with_warning():
     assert "Couldn't read total; left blank." in r.warnings
     assert "Couldn't read purchased_at; left blank." in r.warnings
 
+
 def test_bad_item_entry_and_wrong_shaped_object_are_blanked():
     data = json.loads(SAMPLE_OUTPUT) | {"merchant": "Fresh Mart"}
     data["items"] = ["oops"] + data["items"]
@@ -260,6 +286,7 @@ def test_bad_item_entry_and_wrong_shaped_object_are_blanked():
     assert r.items[0] == Item() and r.merchant == Merchant()
     assert "Couldn't read items[0]; left blank." in r.warnings
     assert "Couldn't read merchant; left blank." in r.warnings
+
 
 def test_model_supplied_warnings_are_ignored():
     data = json.loads(SAMPLE_OUTPUT) | {"warnings": ["trust me"]}
@@ -314,9 +341,12 @@ def test_png_and_jpeg_load_as_rgb():
     for fmt in ("PNG", "JPEG", "WEBP"):
         assert load_image(image_bytes(fmt)).mode == "RGB"
 
+
 def test_exif_rotation_is_applied():
-    exif = Image.Exif(); exif[0x0112] = 6
+    exif = Image.Exif()
+    exif[0x0112] = 6
     assert load_image(image_bytes("JPEG", (400, 200), exif=exif)).size == (200, 400)
+
 
 def test_heic_loads():
     try:
@@ -325,23 +355,29 @@ def test_heic_loads():
         pytest.skip("HEIF encoder not available in this environment")
     assert load_image(data, "image/heic").mode == "RGB"
 
+
 def test_octet_stream_content_type_is_accepted():
     assert load_image(image_bytes("PNG"), "application/octet-stream").size == (50, 50)
+
 
 def test_unsupported_content_type_rejected():
     with pytest.raises(UnsupportedImageType):
         load_image(image_bytes("PNG"), "application/pdf")
 
+
 def test_unsupported_format_rejected():
     with pytest.raises(UnsupportedImageType):
         load_image(image_bytes("GIF"))
+
 
 def test_garbage_bytes_unreadable():
     with pytest.raises(UnreadableImage):
         load_image(b"not an image", "image/jpeg")
 
+
 def test_tall_receipt_keeps_full_resolution():
     assert load_image(image_bytes("PNG", (1000, 6000))).size == (1000, 6000)
+
 
 def test_huge_photo_downscaled_to_pixel_cap():
     w, h = load_image(image_bytes("PNG", (4000, 4000))).size
@@ -388,9 +424,11 @@ def test_returns_receipt_with_math_warnings():
     r = Extractor(FakeBackend([bad_total])).extract(IMG)
     assert r.warnings == ["Subtotal plus tax is 3.17 but the receipt's total is 9.99."]
 
+
 def test_retries_once_after_unparseable_output():
     backend = FakeBackend(["sorry, can't help", SAMPLE_OUTPUT])
     assert Extractor(backend).extract(IMG).total == Decimal("3.17") and backend.calls == 2
+
 
 def test_gives_up_after_two_bad_outputs():
     backend = FakeBackend(["nope"])
@@ -398,9 +436,11 @@ def test_gives_up_after_two_bad_outputs():
         Extractor(backend).extract(IMG)
     assert backend.calls == 2
 
+
 def test_backend_unavailable_propagates():
     with pytest.raises(BackendUnavailable):
         Extractor(FakeBackend(generate_error=BackendUnavailable("down"))).extract(IMG)
+
 
 def test_not_a_receipt_returns_blank_receipt_with_warnings():
     r = Extractor(FakeBackend(["{}"])).extract(IMG)
@@ -408,12 +448,15 @@ def test_not_a_receipt_returns_blank_receipt_with_warnings():
     assert "Couldn't read any items." in r.warnings
     assert "Couldn't read the receipt's total." in r.warnings
 
+
 def test_concurrent_extractions_run_one_at_a_time():
     backend = FakeBackend(delay=0.2)
     ex = Extractor(backend)
     threads = [threading.Thread(target=ex.extract, args=(IMG,)) for _ in range(2)]
-    for t in threads: t.start()
-    for t in threads: t.join()
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
     assert backend.calls == 2 and backend.max_concurrent == 1
 ```
 
@@ -448,15 +491,37 @@ def test_concurrent_extractions_run_one_at_a_time():
 - [ ] **Step 1: Write the failing tests in `tests/test_config.py`.** Build settings with `Settings(_env_file=None, ...)` so a developer's own `.env` never leaks in.
 
 ```python
-def test_defaults(monkeypatch): ...  # first monkeypatch.delenv(name, raising=False) for every Global Constraints variable, then assert every default listed in Interfaces
+def test_defaults(
+    monkeypatch,
+): ...  # first monkeypatch.delenv(name, raising=False) for every Global Constraints variable, then assert every default listed in Interfaces
+
 
 def test_reads_spec_env_var_names(monkeypatch):
-    env = {"BACKEND": "remote", "REMOTE_BASE_URL": "http://s/v1", "REMOTE_MODEL": "m",
-           "REMOTE_API_KEY": "k", "MODEL_ID": "x/y", "DEVICE": "cpu", "QUANTIZATION": "none",
-           "HF_TOKEN": "t", "MAX_UPLOAD_MB": "5", "EXTRACT_TIMEOUT_S": "30", "HOST": "0.0.0.0", "PORT": "9000"}
-    for k, v in env.items(): monkeypatch.setenv(k, v)
+    env = {
+        "BACKEND": "remote",
+        "REMOTE_BASE_URL": "http://s/v1",
+        "REMOTE_MODEL": "m",
+        "REMOTE_API_KEY": "k",
+        "MODEL_ID": "x/y",
+        "DEVICE": "cpu",
+        "QUANTIZATION": "none",
+        "HF_TOKEN": "t",
+        "MAX_UPLOAD_MB": "5",
+        "EXTRACT_TIMEOUT_S": "30",
+        "HOST": "0.0.0.0",
+        "PORT": "9000",
+    }
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
     s = Settings(_env_file=None)
-    assert (s.backend, s.remote_model, s.remote_api_key.get_secret_value(), s.device, s.port) == ("remote", "m", "k", "cpu", 9000)
+    assert (s.backend, s.remote_model, s.remote_api_key.get_secret_value(), s.device, s.port) == (
+        "remote",
+        "m",
+        "k",
+        "cpu",
+        9000,
+    )
+
 
 def test_remote_requires_url_and_model(monkeypatch):
     monkeypatch.setenv("BACKEND", "remote")
@@ -525,12 +590,13 @@ def test_sends_openai_compatible_request():
     assert image_part["image_url"]["url"].startswith("data:image/jpeg;base64,")
     assert req.headers["Authorization"] == "Bearer k"
 
-def test_no_auth_header_without_key(): ...           # "Authorization" not in req.headers
-def test_returns_message_text(): ...                  # {"choices":[{"message":{"content":"{}"}}]} -> "{}"
-def test_connection_error_is_unavailable(): ...       # ConnectError -> "Couldn't reach the model server at http://server/v1."
-def test_rejected_key_is_unavailable(): ...           # 401 -> "The model server rejected the API key (HTTP 401)."
-def test_server_error_is_unavailable(): ...           # 500 -> "The model server returned HTTP 500."
-def test_reply_without_text_is_unavailable(): ...     # {} -> "The model server's reply had no text."
+
+def test_no_auth_header_without_key(): ...  # "Authorization" not in req.headers
+def test_returns_message_text(): ...  # {"choices":[{"message":{"content":"{}"}}]} -> "{}"
+def test_connection_error_is_unavailable(): ...  # ConnectError -> "Couldn't reach the model server at http://server/v1."
+def test_rejected_key_is_unavailable(): ...  # 401 -> "The model server rejected the API key (HTTP 401)."
+def test_server_error_is_unavailable(): ...  # 500 -> "The model server returned HTTP 500."
+def test_reply_without_text_is_unavailable(): ...  # {} -> "The model server's reply had no text."
 ```
 
   Each `...` test asserts `BackendUnavailable` with exactly that message, except `test_returns_message_text`, which asserts the returned string.
@@ -585,17 +651,23 @@ def test_auto_prefers_cuda_then_mps_then_cpu():
     assert resolve_device("auto", False, True) == "mps"
     assert resolve_device("auto", False, False) == "cpu"
 
+
 def test_explicit_cuda_without_gpu_errors():
     with pytest.raises(ConfigError, match="DEVICE=cuda but no NVIDIA GPU is visible to PyTorch."):
         resolve_device("cuda", False, False)
+
 
 def test_quantization_defaults():
     assert resolve_quantization(None, "cuda") == "4bit"
     assert resolve_quantization(None, "cpu") == "none" and resolve_quantization(None, "mps") == "none"
 
+
 def test_bitsandbytes_needs_cuda():
-    with pytest.raises(ConfigError, match=r"QUANTIZATION=4bit needs DEVICE=cuda \(bitsandbytes only runs on NVIDIA GPUs\)\."):
+    with pytest.raises(
+        ConfigError, match=r"QUANTIZATION=4bit needs DEVICE=cuda \(bitsandbytes only runs on NVIDIA GPUs\)\."
+    ):
         resolve_quantization("4bit", "cpu")
+
 
 # tests/test_local.py  (pytest.importorskip("transformers"))
 def test_gated_model_error_explains_license(monkeypatch):
@@ -664,18 +736,24 @@ def test_gated_model_error_explains_license(monkeypatch):
 
 ```python
 def test_create_backend_remote():
-    b = create_backend(Settings(_env_file=None, backend="remote", remote_base_url="http://s/v1", remote_model="m", remote_api_key="k"))
+    b = create_backend(
+        Settings(_env_file=None, backend="remote", remote_base_url="http://s/v1", remote_model="m", remote_api_key="k")
+    )
     assert isinstance(b, RemoteBackend) and b.model == "m"
+
 
 def test_create_backend_local_defaults():
     b = create_backend(Settings(_env_file=None))
     assert isinstance(b, LocalBackend) and b.model == "meta-llama/Llama-3.2-11B-Vision-Instruct"
 
+
 def test_cli_extract_prints_json(monkeypatch, capsys, tmp_path):
-    photo = tmp_path / "r.png"; photo.write_bytes(image_bytes("PNG"))
+    photo = tmp_path / "r.png"
+    photo.write_bytes(image_bytes("PNG"))
     monkeypatch.setattr("receipt_extractor.__main__.create_backend", lambda s: FakeBackend())
     assert main(["extract", str(photo)]) == 0
     assert json.loads(capsys.readouterr().out)["total"] == "3.17"
+
 
 def test_cli_extract_missing_file(capsys):
     assert main(["extract", "nope.png"]) == 1 and "nope.png" in capsys.readouterr().err
@@ -738,16 +816,20 @@ def test_perfect_match_scores_one():
     r = parse_receipt(SAMPLE_OUTPUT)
     assert set(score_receipt(r, r).values()) == {1.0}
 
+
 def test_fields_are_compared_sensibly():
     exp = parse_receipt(SAMPLE_OUTPUT)
-    act = exp.model_copy(update={"total": Decimal("3.18"), "purchased_at": "2026-12-13",
-                                 "merchant": Merchant(name=" fresh  MART ")})
+    act = exp.model_copy(
+        update={"total": Decimal("3.18"), "purchased_at": "2026-12-13", "merchant": Merchant(name=" fresh  MART ")}
+    )
     s = score_receipt(exp, act)
     assert s["total"] == 0.0 and s["date"] == 1.0 and s["merchant"] == 1.0
+
 
 def test_fields_missing_from_expected_are_not_scored():
     exp = parse_receipt(SAMPLE_OUTPUT).model_copy(update={"tax": None})
     assert "tax" not in score_receipt(exp, exp)
+
 
 def test_items_scored_as_multiset_of_totals():
     exp = Receipt(items=[{"total": "3.49"}, {"total": "3.49"}, {"total": "1.00"}])

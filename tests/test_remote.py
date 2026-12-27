@@ -10,8 +10,13 @@ from receipt_extractor.backends.remote import RemoteBackend
 
 BASE = "http://server/v1/"
 IMG = Image.new("RGB", (10, 10))
-REPLY = {"id": "x", "object": "chat.completion", "choices": [
-    {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": '{"total": "3.17"}'}}]}
+REPLY = {
+    "id": "x",
+    "object": "chat.completion",
+    "choices": [
+        {"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": '{"total": "3.17"}'}}
+    ],
+}
 
 
 def backend_with(handler, api_key=None):
@@ -58,8 +63,10 @@ def test_returns_message_text():
 @pytest.mark.parametrize(
     ("handler", "message"),
     [
-        (lambda r: (_ for _ in ()).throw(httpx.ConnectError("refused")),
-         "Couldn't reach the model server at http://server/v1."),
+        (
+            lambda r: (_ for _ in ()).throw(httpx.ConnectError("refused")),
+            "Couldn't reach the model server at http://server/v1.",
+        ),
         (lambda r: httpx.Response(401), "The model server rejected the API key (HTTP 401)."),
         (lambda r: httpx.Response(403), "The model server rejected the API key (HTTP 403)."),
         (lambda r: httpx.Response(500), "The model server returned HTTP 500."),
@@ -75,7 +82,9 @@ def test_failures_are_unavailable(handler, message):
 
 
 def test_finish_reason_length_is_a_cut_off_reply():
-    reply = {"choices": [{"index": 0, "finish_reason": "length", "message": {"role": "assistant", "content": '{"items": ['}}]}
+    reply = {
+        "choices": [{"index": 0, "finish_reason": "length", "message": {"role": "assistant", "content": '{"items": ['}}]
+    }
     with pytest.raises(ReplyCutOff):
         backend_with(lambda r: httpx.Response(200, json=reply)).generate(IMG, "P")
 

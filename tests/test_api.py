@@ -26,7 +26,12 @@ def post(client, data, content_type="image/png"):
 def test_health_reports_backend():
     with client_for() as client:
         assert client.get("/health").json() == {
-            "status": "ready", "backend": "fake", "model": "fake-model", "device": "cpu", "error": None}
+            "status": "ready",
+            "backend": "fake",
+            "model": "fake-model",
+            "device": "cpu",
+            "error": None,
+        }
 
 
 def test_extract_returns_receipt_json():
@@ -106,7 +111,8 @@ def test_cut_off_reply_is_422():
         response = post(client, image_bytes("PNG"))
     assert response.status_code == 422
     assert response.json()["detail"] == (
-        "The model's reply was cut off before it finished the receipt. Raise MAX_NEW_TOKENS and try again.")
+        "The model's reply was cut off before it finished the receipt. Raise MAX_NEW_TOKENS and try again."
+    )
 
 
 def test_stuck_model_is_422_and_says_to_check_the_photo():
@@ -115,7 +121,8 @@ def test_stuck_model_is_422_and_says_to_check_the_photo():
     assert response.status_code == 422
     assert response.json()["detail"] == (
         "The model got stuck repeating itself. The photo may be sideways or blurry: "
-        "turn it upright or take a clearer one.")
+        "turn it upright or take a clearer one."
+    )
 
 
 def test_busy_is_503(monkeypatch):
@@ -155,8 +162,9 @@ def test_huge_upload_is_refused_without_reading_all_of_it():
 
     async def endless_file():
         nonlocal sent
-        yield (b'--b\r\nContent-Disposition: form-data; name="file"; filename="r.jpg"\r\n'
-               b"Content-Type: image/jpeg\r\n\r\n")
+        yield (
+            b'--b\r\nContent-Disposition: form-data; name="file"; filename="r.jpg"\r\nContent-Type: image/jpeg\r\n\r\n'
+        )
         for _ in range(100):
             sent += 1
             yield b"\0" * 1024 * 1024
@@ -164,8 +172,9 @@ def test_huge_upload_is_refused_without_reading_all_of_it():
     async def run():
         app = create_app(Settings(_env_file=None, max_upload_mb=1), FakeBackend(), load_in_background=False)
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-            return await client.post("/receipts/extract", content=endless_file(),
-                                     headers={"Content-Type": "multipart/form-data; boundary=b"})
+            return await client.post(
+                "/receipts/extract", content=endless_file(), headers={"Content-Type": "multipart/form-data; boundary=b"}
+            )
 
     response = asyncio.run(run())
     assert response.status_code == 413 and response.json()["detail"] == "File is larger than 1 MB."
@@ -249,3 +258,9 @@ def test_a_sideways_photo_the_model_cannot_place_comes_back_with_a_warning():
         body = post(client, table_photo_bytes(sideways=True)).json()
     assert body["total"] == "3.17"
     assert body["warnings"] == ["The photo looks sideways, so this may be wrong. Turn it upright and try again."]
+
+
+def test_docs_show_the_package_version(monkeypatch):
+    monkeypatch.setattr("receipt_extractor.api.__version__", "9.8.7")
+    with client_for() as client:
+        assert client.get("/openapi.json").json()["info"]["version"] == "9.8.7"

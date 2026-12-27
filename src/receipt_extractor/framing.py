@@ -163,7 +163,7 @@ def _groups(mask: np.ndarray) -> list[np.ndarray]:
     """Split a mask into its connected pieces, each as a mask of its own."""
     left = mask.copy()
     groups = []
-    for start in zip(*np.nonzero(mask)):
+    for start in zip(*np.nonzero(mask), strict=True):
         if not left[start]:
             continue
         group = np.zeros_like(mask)
