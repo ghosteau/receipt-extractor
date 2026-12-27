@@ -97,8 +97,8 @@ On an 8-core desktop CPU it reads a short receipt in about 2 minutes, and long o
 several times that, so raise `EXTRACT_TIMEOUT_S`.
 
 Check its results by hand. On 13 real receipts it got the total right on 69% and the date on
-42%, and it sometimes makes things up, such as a card number that isn't on the receipt. Use a
-bigger model, on a GPU or a server, for anything you rely on.
+50%, and it often gives a card number that isn't on the receipt. Use a bigger model, on a GPU or a
+server, for anything you rely on.
 
 **An Apple GPU.** `DEVICE=auto` picks it up (`mps`). Use a small model as for CPU.
 
@@ -255,10 +255,10 @@ Results so far, on 13 openly licensed receipt photos from Wikimedia Commons, wit
 | Model | Seconds | Store | Date | Subtotal | Tax | Total | Card | Items |
 |---|---|---|---|---|---|---|---|---|
 | Gemma 4 12B | 54 | 100% | 100% | 100% | 100% | 92% | 100% | 98% |
-| Granite Vision 3.3 2B | 25 | 100% | 42% | 70% | 64% | 69% | 69% | 63% |
+| Granite Vision 3.3 2B | 20 | 92% | 50% | 80% | 73% | 69% | 54% | 73% |
 
-The prompt was adjusted using these same photos, so expect a little less on yours. Granite's row is
-from before automatic cropping and the last prompt adjustment. Llama 3.2 11B hasn't been scored yet.
+The prompt was adjusted using these same photos, so expect a little less on yours. Llama 3.2 11B
+hasn't been scored yet.
 
 ## Development
 
