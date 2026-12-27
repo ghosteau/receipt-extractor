@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/ghosteau/receipt-extractor/actions/workflows/ci.yml/badge.svg)](https://github.com/ghosteau/receipt-extractor/actions/workflows/ci.yml)
 ![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 A self-hosted HTTP API that turns a photo of a receipt into structured JSON: store, date, line items,
 tax, total and payment method.
@@ -250,3 +251,7 @@ Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to set up and run the checks, and
 [docs/architecture.md](docs/architecture.md) for how the code fits together and why.
+
+## License
+
+[MIT](LICENSE). The models have their own licenses, shown on their Hugging Face pages.

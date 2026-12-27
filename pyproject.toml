@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [project]
@@ -7,6 +7,8 @@ name = "receipt-extractor"
 version = "0.1.0"
 description = "Receipt photo in, structured JSON out. Runs on your own GPU, CPU, or model server."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.12"
 authors = [{ name = "ghosteau" }]
 keywords = ["receipt", "ocr", "vision-language-model", "fastapi", "self-hosted"]
