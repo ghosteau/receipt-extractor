@@ -1,0 +1,20 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    # Moves the exact versions in the dev extra. The app's own dependencies only state a minimum, which
+    # rises when the code needs it to; the weekly CI run tests against their newest releases.
+    versioning-strategy: increase-if-necessary
+    groups:
+      python:
+        patterns: ["*"]
