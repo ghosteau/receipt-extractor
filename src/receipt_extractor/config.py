@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     backend: Literal["local", "remote"] = "local"
 
     # local backend: the model runs inside this process, on your GPU or CPU
-    model_id: str = "meta-llama/Llama-3.2-11B-Vision-Instruct"
+    model_id: str = "google/gemma-4-12B-it"
     device: Literal["auto", "cuda", "cpu", "mps"] = "auto"
     quantization: Literal["4bit", "8bit", "none"] | None = None
     hf_token: SecretStr | None = None

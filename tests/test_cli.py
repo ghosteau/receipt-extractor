@@ -28,7 +28,7 @@ def test_create_backend_remote():
 
 def test_create_backend_local_defaults():
     b = create_backend(Settings(_env_file=None))
-    assert isinstance(b, LocalBackend) and b.model == "meta-llama/Llama-3.2-11B-Vision-Instruct"
+    assert isinstance(b, LocalBackend) and b.model == "google/gemma-4-12B-it"
     assert (b.device, b.quantization, b.hf_token, b.max_new_tokens) == ("auto", None, None, 4096)
 
 

@@ -225,3 +225,13 @@ alone and the reply carries a warning.
 - *Read the print's direction from the pixels* (rejected): wrong on dense receipts, where columns look like lines.
 
 **Not included.** Flattening creases or tilt, and noticing upside-down receipts.
+
+## Changed 2026-12-26: Gemma 4 12B is the default
+
+**Why.** On 13 public receipt photos it got every store, date, tax and card number right, 92% of
+totals and 98% of items. It's Apache-licensed and needs no Hugging Face account. Llama 3.2 11B Vision,
+the default above, needs Meta's license and a login, and hasn't been run with this project.
+
+**What.** `MODEL_ID` defaults to `google/gemma-4-12B-it`, and the comparison script writes its drafts
+with it. Llama can still be chosen with `MODEL_ID`. This was decided on public photos, not the owner's, so
+the comparison under "Model choice" is still worth running.

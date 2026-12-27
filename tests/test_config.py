@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
@@ -18,12 +20,19 @@ def clean_env(monkeypatch):
 def test_defaults():
     s = Settings(_env_file=None)
     assert s.backend == "local"
-    assert s.model_id == "meta-llama/Llama-3.2-11B-Vision-Instruct"
+    assert s.model_id == "google/gemma-4-12B-it"
     assert s.device == "auto" and s.quantization is None and s.hf_token is None
     assert s.max_new_tokens == 4096
     assert s.remote_base_url is None and s.remote_model is None and s.remote_api_key is None
     assert s.max_upload_mb == 15 and s.extract_timeout_s == 300.0
     assert s.host == "127.0.0.1" and s.port == 8000
+
+
+def test_the_example_file_shows_the_real_defaults():
+    """People copy .env.example as it is, so a line left behind would quietly override a new default."""
+    copied = Settings(_env_file=Path(__file__).parent.parent / ".env.example")
+    assert copied.model_dump(exclude={"hf_token"}) == Settings(_env_file=None).model_dump(exclude={"hf_token"})
+    assert copied.hf_token.get_secret_value() == ""
 
 
 def test_reads_spec_env_var_names(monkeypatch):

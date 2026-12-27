@@ -61,21 +61,23 @@ Check that PyTorch sees your GPU (prints `True` on an NVIDIA machine):
 .venv\Scripts\python -c "import torch; print(torch.cuda.is_available())"
 ```
 
-## Hugging Face access
+## The model
 
-The default model, Meta's Llama 3.2 11B Vision, is gated. Before the first run:
+The default is Google's [Gemma 4 12B](https://huggingface.co/google/gemma-4-12B-it). It's
+Apache-licensed and needs no Hugging Face account. The first run downloads it (about 24 GB) into
+your Hugging Face cache.
+
+To use another vision model from Hugging Face, set `MODEL_ID`. Some, like Meta's Llama 3.2 11B
+Vision (`meta-llama/Llama-3.2-11B-Vision-Instruct`), are gated:
 
 1. Sign in at huggingface.co and accept the license on the
    [model page](https://huggingface.co/meta-llama/Llama-3.2-11B-Vision-Instruct).
 2. Run `hf auth login` (or put `HF_TOKEN=...` in a `.env` file). Use your own
    token; never commit it.
 
-The first run downloads the model (about 21 GB) into your Hugging Face cache.
-
 If you live in the European Union, or your company is based there, Meta's license
 [doesn't cover you](https://huggingface.co/meta-llama/Llama-3.2-11B-Vision-Instruct/blob/main/USE_POLICY.md)
-for running this model. Use Google's Gemma 4 instead: `MODEL_ID=google/gemma-4-12B-it`. It's
-Apache-licensed, with no access request and no such restriction.
+for running that model.
 
 ## Choosing your compute
 
@@ -85,8 +87,8 @@ be an environment variable.
 **Your NVIDIA GPU (the default).** Nothing to set. The model loads compressed
 to 4-bit, so it fits in 12 GB.
 
-**Your CPU.** The 11B model would be far too slow on a CPU, so use IBM's small
-Granite Vision model (Apache-licensed, no Hugging Face license to accept):
+**Your CPU.** The default model would be far too slow on a CPU, so use IBM's small
+Granite Vision model (also Apache-licensed, no account needed):
 
 ```ini
 DEVICE=cpu
@@ -240,7 +242,8 @@ Which model reads *your* receipts best is easier to measure than to guess.
    .venv\Scripts\python scripts/eval_models.py --write-drafts
    ```
 3. Open each `<photo>.draft.json`, fix anything wrong, and save it as `<photo>.json`.
-4. Compare Llama 3.2 11B Vision with Gemma 4 12B:
+4. Compare Gemma 4 12B with Llama 3.2 11B Vision, which needs
+   [access first](#the-model) (without it, only Gemma is scored):
    ```powershell
    .venv\Scripts\python scripts/eval_models.py
    ```

@@ -27,7 +27,7 @@ from receipt_extractor.extractor import ExtractionError, Extractor
 from receipt_extractor.images import UnreadableImage, UnsupportedImageType, load_image
 from receipt_extractor.schema import Receipt
 
-DEFAULT_MODELS = ["meta-llama/Llama-3.2-11B-Vision-Instruct", "google/gemma-4-12B-it"]
+DEFAULT_MODELS = ["google/gemma-4-12B-it", "meta-llama/Llama-3.2-11B-Vision-Instruct"]
 PHOTO_SUFFIXES = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
 COLUMNS = ["merchant", "date", "subtotal", "tax", "total", "card", "items"]
 

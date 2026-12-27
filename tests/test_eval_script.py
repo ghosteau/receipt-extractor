@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from receipt_extractor.backends.base import BackendUnavailable, ReplyCutOff
+from receipt_extractor.config import Settings
 from tests.fakes import SAMPLE_OUTPUT, FakeBackend, image_bytes
 
 SCRIPT = Path(__file__).parent.parent / "scripts" / "eval_models.py"
@@ -17,6 +18,11 @@ def script():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def test_drafts_are_written_by_the_default_model(script):
+    """--write-drafts uses the first model, so it has to be one that works without an account."""
+    assert script.DEFAULT_MODELS[0] == Settings.model_fields["model_id"].default
 
 
 @pytest.fixture
