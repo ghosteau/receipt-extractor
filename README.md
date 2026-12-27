@@ -189,12 +189,6 @@ login yet**, so only do this on a network you trust.
 - Money is always a string with two decimals (`"3.49"`), never a rounded float.
 - Anything the model couldn't read is `null`. It's told never to guess, but models do make
   mistakes, so treat the result as a draft and look at `warnings`.
-- Fill the frame with the receipt, or crop the photo to it. Models see a limited amount of detail,
-  and table around the receipt wastes it. Gemma 4 couldn't read a 60-item receipt that filled a
-  third of the photo; cropped, it got the store, date, totals and card right, and 90% of the items.
-- Take the photo with the text upright. Phones usually record which way up they were, and
-  that's handled, but they can get it wrong when pointed straight down at a table. Given a
-  sideways photo, a small model may invent a receipt instead of saying it can't read it.
 - Discounts, coupons and savings are items with negative totals.
 - `category` is one of: produce, dairy, meat_seafood, bakery, pantry, frozen,
   beverages, snacks, alcohol, household, personal_care, discount, other.
@@ -202,6 +196,21 @@ login yet**, so only do this on a network you trust.
 - `warnings` lists anything worth checking, worked out by code rather than by
   the model. That covers items not adding up to the subtotal, subtotal plus
   tax not matching the total, missing totals, and fields that couldn't be read.
+
+### Photos that read well
+
+Before reading a photo, the app finds the receipt, crops to it, and turns it upright if it's lying
+on its side. Models see a limited amount of detail, and this spends it on the print instead of the
+table. When it isn't sure where the receipt ends, it uses the whole photo, because losing an item is
+worse than keeping some table. You can help it:
+
+- Lay the receipt on something darker than paper. On a white counter there's no edge to find.
+- Photograph one receipt at a time, and fill the frame with it, especially if it's long.
+- Hold the phone the right way up. Phones can record that wrongly when pointed straight down at a
+  table. The app corrects a sideways receipt if the model can tell which end is the top, and adds
+  a warning if it can't. It doesn't notice one that's upside down.
+
+`AUTO_CROP=false` turns all of this off, and sends the model the photo as it is.
 
 ### Errors
 

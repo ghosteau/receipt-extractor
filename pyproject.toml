@@ -17,6 +17,7 @@ dependencies = [
     "pillow>=10.1",
     "pillow-heif>=0.18",
     "httpx>=0.27",
+    "numpy>=1.26",
 ]
 
 [project.optional-dependencies]

@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     remote_model: str | None = None
     remote_api_key: SecretStr | None = None
 
+    # crop each photo to the receipt and turn sideways ones upright, whichever backend runs the model
+    auto_crop: bool = True
+
     # the API itself
     max_upload_mb: int = 15
     extract_timeout_s: float = 300.0

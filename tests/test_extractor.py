@@ -6,9 +6,9 @@ from decimal import Decimal
 import pytest
 from PIL import Image
 
-from receipt_extractor.backends.base import BackendUnavailable, ReplyCutOff
+from receipt_extractor.backends.base import BackendUnavailable, DeadlineExceeded, ReplyCutOff
 from receipt_extractor.extractor import ExtractionError, Extractor, ExtractorBusy
-from tests.fakes import SAMPLE_OUTPUT, FakeBackend
+from tests.fakes import SAMPLE_OUTPUT, FakeBackend, photo, receipt
 
 IMG = Image.new("RGB", (10, 10))
 
@@ -102,3 +102,66 @@ def test_retry_tells_the_model_what_went_wrong():
     Extractor(backend).extract(IMG)
     first, second = backend.prompts
     assert first != second and second.startswith(first)
+
+
+SIDEWAYS_WARNING = "The photo looks sideways, so this may be wrong. Turn it upright and try again."
+
+
+def table_photo(sideways=False):
+    paper = receipt((400, 1000))
+    return photo(paper.rotate(90, expand=True), at=(200, 500))[0] if sideways else photo(paper)[0]
+
+
+def test_the_model_is_shown_just_the_receipt():
+    backend = FakeBackend()
+    Extractor(backend).extract(table_photo())
+    assert backend.calls == 1 and backend.images[0].width < 520
+
+
+def test_cropping_can_be_turned_off():
+    backend, scene = FakeBackend(), table_photo(sideways=True)
+    Extractor(backend, auto_crop=False).extract(scene)
+    assert backend.calls == 1 and backend.images[0] is scene
+
+
+@pytest.mark.parametrize("answers, chosen", [(["top", "bottom"], 0), (["Bottom.", " Top.\n"], 1)])
+def test_a_sideways_receipt_is_turned_the_way_the_model_says_is_up(answers, chosen):
+    backend = FakeBackend([*answers, SAMPLE_OUTPUT])
+    result = Extractor(backend).extract(table_photo(sideways=True))
+    assert backend.images[2] is backend.images[chosen]
+    assert backend.images[2].height > backend.images[2].width
+    assert result.warnings == []
+
+
+@pytest.mark.parametrize("answers", [["left", "right"], ["top", "top"], ["", "I can't tell."]])
+def test_a_sideways_receipt_is_left_alone_with_a_warning_when_the_model_cannot_tell(answers):
+    backend = FakeBackend([*answers, SAMPLE_OUTPUT])
+    result = Extractor(backend).extract(table_photo(sideways=True))
+    assert backend.images[2].width > backend.images[2].height
+    assert result.warnings == [SIDEWAYS_WARNING]
+
+
+@pytest.mark.parametrize("error", [ReplyCutOff("rambling"), DeadlineExceeded("slow")])
+def test_a_model_that_rambles_when_asked_which_way_is_up_still_reads_the_receipt(error):
+    class Rambler(FakeBackend):
+        def generate(self, image, prompt, *, deadline=None):
+            reply = super().generate(image, prompt, deadline=deadline)
+            if self.calls <= 2:
+                raise error
+            return reply
+
+    backend = Rambler()
+    result = Extractor(backend).extract(table_photo(sideways=True), deadline=time.monotonic() + 300)
+    assert result.warnings == [SIDEWAYS_WARNING]
+    assert max(backend.deadlines[:2]) < time.monotonic() + 31, "the question may not use up the receipt's time"
+    assert backend.deadlines[2] > time.monotonic() + 200
+
+
+def test_asking_which_way_is_up_still_waits_its_turn(monkeypatch):
+    """The question's own short limit covers the answer, not the wait for another receipt."""
+    monkeypatch.setattr("receipt_extractor.extractor.QUESTION_LIMIT_S", 0.05)
+    backend = FakeBackend(["top", "bottom", SAMPLE_OUTPUT])
+    extractor = Extractor(backend)
+    extractor._lock.acquire()
+    threading.Timer(0.3, extractor._lock.release).start()
+    assert extractor.extract(table_photo(sideways=True)).warnings == []

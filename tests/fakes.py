@@ -5,7 +5,7 @@ import json
 import threading
 import time
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 
 def image_bytes(fmt: str = "PNG", size: tuple[int, int] = (50, 50), **save_kwargs) -> bytes:
@@ -17,6 +17,30 @@ def image_bytes(fmt: str = "PNG", size: tuple[int, int] = (50, 50), **save_kwarg
     buffer = io.BytesIO()
     Image.new("RGB", size, "white").save(buffer, format=fmt, **save_kwargs)
     return buffer.getvalue()
+
+
+DARK = (60, 50, 45)
+PAPER = (240, 240, 238)
+
+
+def receipt(size=(400, 1000)) -> Image.Image:
+    """White paper with rows of dark marks, like a printed receipt."""
+    paper = Image.new("RGB", size, PAPER)
+    draw = ImageDraw.Draw(paper)
+    for y in range(40, size[1] - 40, 30):
+        for x in range(30, size[0] - 130, 14):
+            draw.rectangle((x, y, x + 8, y + 14), fill=(30, 30, 30))
+        draw.rectangle((size[0] - 90, y, size[0] - 30, y + 14), fill=(30, 30, 30))
+    return paper
+
+
+def photo(paper: Image.Image, at=(500, 300), size=(1500, 1600), background=DARK, tilt=0) -> tuple[Image.Image, tuple]:
+    """Put the paper on a table. Returns the photo and the box the paper really takes up."""
+    scene = Image.new("RGB", size, background)
+    mask = Image.new("L", paper.size, 255).rotate(tilt, expand=True)
+    paper = paper.rotate(tilt, expand=True)
+    scene.paste(paper, at, mask)
+    return scene, (at[0], at[1], at[0] + paper.width, at[1] + paper.height)
 
 
 SAMPLE_OUTPUT = json.dumps(
@@ -73,6 +97,7 @@ class FakeBackend:
         self.calls = 0
         self.deadlines: list[float | None] = []
         self.prompts: list[str] = []
+        self.images: list[Image.Image] = []
         self.max_concurrent = 0
         self._running = 0
         self._counter_lock = threading.Lock()
@@ -87,6 +112,7 @@ class FakeBackend:
             self.calls += 1
             self.deadlines.append(deadline)
             self.prompts.append(prompt)
+            self.images.append(image)
             call = self.calls
             self._running += 1
             self.max_concurrent = max(self.max_concurrent, self._running)

@@ -4,7 +4,7 @@ from pydantic import ValidationError
 from receipt_extractor.config import Settings
 
 ENV_NAMES = (
-    "BACKEND", "MODEL_ID", "DEVICE", "QUANTIZATION", "HF_TOKEN", "MAX_NEW_TOKENS", "REMOTE_BASE_URL",
+    "BACKEND", "MODEL_ID", "DEVICE", "QUANTIZATION", "HF_TOKEN", "MAX_NEW_TOKENS", "AUTO_CROP", "REMOTE_BASE_URL",
     "REMOTE_MODEL", "REMOTE_API_KEY", "MAX_UPLOAD_MB", "EXTRACT_TIMEOUT_S", "HOST", "PORT",
 )
 
@@ -46,3 +46,9 @@ def test_remote_requires_url_and_model(monkeypatch):
     monkeypatch.setenv("BACKEND", "remote")
     with pytest.raises(ValidationError, match="REMOTE_BASE_URL"):
         Settings(_env_file=None)
+
+
+def test_cropping_is_on_unless_turned_off(monkeypatch):
+    assert Settings(_env_file=None).auto_crop is True
+    monkeypatch.setenv("AUTO_CROP", "false")
+    assert Settings(_env_file=None).auto_crop is False

@@ -1,4 +1,5 @@
 import asyncio
+import io
 import threading
 import time
 
@@ -10,7 +11,7 @@ from receipt_extractor.backends.base import BackendUnavailable, DeadlineExceeded
 from receipt_extractor.config import Settings
 from receipt_extractor.extractor import Extractor, ExtractorBusy
 from receipt_extractor.images import load_image
-from tests.fakes import FakeBackend, image_bytes
+from tests.fakes import SAMPLE_OUTPUT, FakeBackend, image_bytes, photo, receipt
 
 
 def client_for(backend=None, *, background=False, **settings):
@@ -225,3 +226,26 @@ def test_opening_the_bare_address_leads_to_the_docs():
         response = client.get("/", follow_redirects=False)
         assert response.status_code == 307 and response.headers["location"] == "/docs"
         assert "/" not in client.get("/openapi.json").json()["paths"]
+
+
+def table_photo_bytes(sideways=False):
+    paper = receipt((400, 1000))
+    scene, _ = photo(paper.rotate(90, expand=True), at=(200, 500)) if sideways else photo(paper)
+    buffer = io.BytesIO()
+    scene.save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def test_photos_are_cropped_unless_turned_off():
+    for auto_crop in (True, False):
+        backend = FakeBackend()
+        with client_for(backend, auto_crop=auto_crop) as client:
+            assert post(client, table_photo_bytes()).status_code == 200
+        assert (backend.images[0].width < 520) is auto_crop
+
+
+def test_a_sideways_photo_the_model_cannot_place_comes_back_with_a_warning():
+    with client_for(FakeBackend(["left", "left", SAMPLE_OUTPUT])) as client:
+        body = post(client, table_photo_bytes(sideways=True)).json()
+    assert body["total"] == "3.17"
+    assert body["warnings"] == ["The photo looks sideways, so this may be wrong. Turn it upright and try again."]

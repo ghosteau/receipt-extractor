@@ -53,7 +53,7 @@ def _extract(settings: Settings, photo: Path) -> int:
     try:
         backend = create_backend(settings)
         backend.load()
-        receipt = Extractor(backend).extract(image)
+        receipt = Extractor(backend, auto_crop=settings.auto_crop).extract(image)
     except ExtractionError:
         return _fail("Couldn't read a receipt from this image. Try a clearer photo.")
     except ReplyStuck:

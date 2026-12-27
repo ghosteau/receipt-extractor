@@ -45,3 +45,9 @@ Rules:
 RETRY_PROMPT = EXTRACTION_PROMPT + """
 Your previous reply could not be read as JSON. Reply again with only the JSON object: start with { and end with }, use double quotes, and leave no trailing commas.
 """
+
+# Asked only about a receipt that looks sideways, once for each way it could be turned.
+WHICH_WAY_UP_PROMPT = (
+    "Look at the printed text in this photo. Toward which edge of the photo do the tops of the letters "
+    "point? Reply with one word: top, right, bottom or left."
+)

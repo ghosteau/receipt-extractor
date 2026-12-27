@@ -72,7 +72,7 @@ def read_receipts(model_id: str, images: dict[Path, Image.Image]):
     print(f"Loading {model_id} ...", flush=True)
     try:
         backend.load()
-        extractor = Extractor(backend)
+        extractor = Extractor(backend, auto_crop=settings.auto_crop)
         for photo, image in images.items():
             start = time.monotonic()
             try:

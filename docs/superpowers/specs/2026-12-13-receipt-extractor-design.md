@@ -203,3 +203,25 @@ remote backend, and pytest.
 - Project layout and dependency tool (uv, or venv plus pip).
 - How the model is loaded at startup: eagerly, or lazily on the first request,
   with `/health` reporting either way.
+
+## Added 2026-12-26: cropping to the receipt
+
+**Why.** Models see a fixed amount of detail. Gemma 4 couldn't read a 60-item receipt that filled a
+third of a sideways photo, and read it almost perfectly once it was cropped and turned by hand. Long
+grocery receipts are the main use.
+
+**What.** `framing.py` finds the sheet of printed paper and crops to it. If the sheet is clearly wider
+than tall it's sideways, since print runs across a receipt's narrow side; the model is then asked
+which way up is right. It runs before every backend, and `AUTO_CROP=false` turns it off.
+
+**Rule that settles every doubt.** Losing part of a receipt is worse than keeping some table, so when
+unsure the whole photo is used. When a sideways receipt can't be turned with confidence, it's left
+alone and the reply carries a warning.
+
+**Approaches considered.**
+- *Find the print* (rejected): it cut the prices off receipts with a wide gap before the price column.
+- *Find the paper* (chosen): NumPy only, under 0.1 s, works the same for every model and computer.
+- *Ask the model for the receipt's position* (rejected): slower, and differs from model to model.
+- *Read the print's direction from the pixels* (rejected): wrong on dense receipts, where columns look like lines.
+
+**Not included.** Flattening creases or tilt, and noticing upside-down receipts.

@@ -108,7 +108,7 @@ def create_app(settings: Settings, backend: Backend, *, load_in_background: bool
         load_in_background: Start answering while the model is still loading, with /health reporting
             progress. Set to False to finish loading first.
     """
-    extractor = Extractor(backend)
+    extractor = Extractor(backend, auto_crop=settings.auto_crop)
     too_large = f"File is larger than {settings.max_upload_mb} MB."
 
     def load_model() -> None:
