@@ -170,9 +170,27 @@ def test_buying_twenty_of_the_same_thing_is_not_stuck(monkeypatch):
     assert loaded(monkeypatch, model, max_new_tokens=9000).generate(IMG, "P") == "905 new tokens"
 
 
-def test_gpu_out_of_memory_is_unavailable(monkeypatch):
-    backend = loaded(monkeypatch, FakeTorchModel(error=torch.cuda.OutOfMemoryError("CUDA out of memory")))
+@pytest.mark.parametrize("error", [
+    torch.cuda.OutOfMemoryError("CUDA out of memory"),
+    # What PyTorch raised when another program had used up the computer's memory.
+    RuntimeError("CUDA error: out of memory\nSearch for `cudaErrorMemoryAllocation' in https://docs.nvidia.com"),
+])
+def test_out_of_memory_is_unavailable(monkeypatch, error):
+    backend = loaded(monkeypatch, FakeTorchModel(error=error))
     with pytest.raises(BackendUnavailable, match="ran out of memory"):
+        backend.generate(IMG, "P")
+
+
+def test_cleaning_up_after_running_out_of_memory_cannot_hide_the_reason(monkeypatch):
+    backend = loaded(monkeypatch, FakeTorchModel(error=torch.cuda.OutOfMemoryError("CUDA out of memory")))
+    monkeypatch.setattr(torch.cuda, "empty_cache", raise_(RuntimeError("CUDA error: out of memory")))
+    with pytest.raises(BackendUnavailable, match="ran out of memory"):
+        backend.generate(IMG, "P")
+
+
+def test_other_model_errors_are_not_blamed_on_memory(monkeypatch):
+    backend = loaded(monkeypatch, FakeTorchModel(error=RuntimeError("shape mismatch")))
+    with pytest.raises(RuntimeError, match="shape mismatch"):
         backend.generate(IMG, "P")
 
 

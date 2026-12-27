@@ -4,6 +4,7 @@ PyTorch and transformers are imported inside the methods, so nothing heavy loads
 unless this backend is actually used.
 """
 
+import contextlib
 import time
 
 from PIL import Image
@@ -182,8 +183,12 @@ class LocalBackend:
         try:
             with torch.inference_mode():
                 output = self._model.generate(**inputs, **options)
-        except torch.OutOfMemoryError:
-            torch.cuda.empty_cache()
+        except RuntimeError as exc:
+            # PyTorch has its own error for a full GPU, but passes on the driver's as a plain RuntimeError.
+            if not isinstance(exc, torch.OutOfMemoryError) and "out of memory" not in str(exc).lower():
+                raise
+            with contextlib.suppress(RuntimeError):
+                torch.cuda.empty_cache()
             raise BackendUnavailable(
                 "The GPU ran out of memory. Close other programs using it, or choose a smaller model."
             ) from None
