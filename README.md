@@ -1,145 +1,89 @@
 # Receipt Extractor
 
-Send a photo of a receipt, get structured JSON back: store, date, line items,
-totals, and the last 4 digits of the card. The model runs on **your own
-compute**: your NVIDIA GPU, your CPU, an Apple GPU, or a model server you
-already run. Nothing is sent to a third-party AI service.
+[![CI](https://github.com/ghosteau/receipt-extractor/actions/workflows/ci.yml/badge.svg)](https://github.com/ghosteau/receipt-extractor/actions/workflows/ci.yml)
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-blue)
 
-```powershell
-curl.exe -F "file=@receipt.jpg" http://127.0.0.1:8000/receipts/extract
+A self-hosted HTTP API that turns a photo of a receipt into structured JSON: store, date, line items,
+tax, total and payment method.
+
+The vision model runs on hardware you control, whether that's an NVIDIA GPU, a CPU, an Apple GPU or a
+model server you already have. Photos aren't stored, and they aren't sent to a third-party AI service.
+
+- **Predictable output.** A fixed, documented schema. Money is always an exact decimal string.
+- **Honest about doubt.** Unreadable fields are `null`, and `warnings` lists totals that don't add up.
+- **Built for phone photos.** Finds the receipt, crops to it, and turns sideways ones upright.
+- **Careful with card numbers.** Only the last 4 digits are ever kept.
+- **Bring your own model.** Any Hugging Face vision model, or any OpenAI-compatible server.
+
+## Example
+
+<img src="tests/fixtures/sample_receipt.png" alt="A made-up receipt from Fresh Mart with four lines and a total of 7.69" width="300">
+
+```bash
+curl -F "file=@tests/fixtures/sample_receipt.png" http://127.0.0.1:8000/receipts/extract   # curl.exe in PowerShell
 ```
 
 ```json
 {
-  "merchant": {"name": "Fresh Mart", "address": "123 Main St, Columbus, OH", "phone": null},
+  "merchant": {"name": "FRESH MART", "address": "123 Main St, Columbus, OH", "phone": null},
   "purchased_at": "2026-12-13T14:32:00",
-  "currency": "USD",
+  "currency": null,
   "items": [
-    {"description": "WHOLE MILK 1GAL", "quantity": 1, "unit_price": "3.49", "total": "3.49", "category": "dairy"},
+    {"description": "WHOLE MILK 1GAL", "quantity": null, "unit_price": null, "total": "3.49", "category": "dairy"},
+    {"description": "BANANAS", "quantity": null, "unit_price": null, "total": "1.27", "category": "produce"},
+    {"description": "WHEAT BREAD", "quantity": null, "unit_price": null, "total": "2.99", "category": "bakery"},
     {"description": "SAVINGS", "quantity": null, "unit_price": null, "total": "-0.50", "category": "discount"}
   ],
-  "subtotal": "2.99",
-  "tax": "0.18",
-  "total": "3.17",
+  "subtotal": "7.25",
+  "tax": "0.44",
+  "total": "7.69",
   "payment": {"method": "card", "card_last4": "4821"},
   "warnings": []
 }
 ```
 
-## Requirements
+## Quick start
 
-- Python 3.12
-- For the default model on a GPU: an NVIDIA GPU with at least 10 GB of memory
-  (it was built on an RTX 4070, 12 GB) and about 25 GB of free disk for the download.
-- Without a suitable GPU: use a small model on your CPU, or point it at a model
-  server you run (see [Choosing your compute](#choosing-your-compute)).
+You need Python 3.12 or newer. The default model also needs an NVIDIA GPU with at least 10 GB of memory
+and about 25 GB of free disk. For anything else, see [Hardware and models](#hardware-and-models).
 
-## Install
-
-Windows (PowerShell):
+**Windows (PowerShell)**
 
 ```powershell
+git clone https://github.com/ghosteau/receipt-extractor.git
+cd receipt-extractor
 py -3.12 -m venv .venv
 .venv\Scripts\python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
 .venv\Scripts\python -m pip install -e ".[local]"
+.venv\Scripts\receipt-extractor
 ```
 
-Linux or macOS:
+**Linux or macOS**
 
 ```bash
+git clone https://github.com/ghosteau/receipt-extractor.git
+cd receipt-extractor
 python3.12 -m venv .venv
-.venv/bin/python -m pip install torch torchvision   # Linux with NVIDIA: add --index-url https://download.pytorch.org/whl/cu128
+.venv/bin/python -m pip install torch torchvision   # with an NVIDIA GPU, add: --index-url https://download.pytorch.org/whl/cu128
 .venv/bin/python -m pip install -e ".[local]"
+.venv/bin/receipt-extractor
 ```
 
-Using only your own model server (no local model)? Skip PyTorch and install
-with `pip install -e .`.
+The first run downloads the model (about 24 GB). After that, starting takes a minute or two.
+Open <http://127.0.0.1:8000/docs> to upload a receipt and see the result in your browser.
 
-Check that PyTorch sees your GPU (prints `True` on an NVIDIA machine):
+## Usage
 
-```powershell
-.venv\Scripts\python -c "import torch; print(torch.cuda.is_available())"
-```
+The commands below assume the virtual environment is active. Otherwise, put `.venv\Scripts\` or
+`.venv/bin/` in front.
 
-## The model
+### HTTP API
 
-The default is Google's [Gemma 4 12B](https://huggingface.co/google/gemma-4-12B-it). It's
-Apache-licensed and needs no Hugging Face account. The first run downloads it (about 24 GB) into
-your Hugging Face cache.
-
-To use another vision model from Hugging Face, set `MODEL_ID`. Some, like Meta's Llama 3.2 11B
-Vision (`meta-llama/Llama-3.2-11B-Vision-Instruct`), are gated:
-
-1. Sign in at huggingface.co and accept the license on the
-   [model page](https://huggingface.co/meta-llama/Llama-3.2-11B-Vision-Instruct).
-2. Run `hf auth login` (or put `HF_TOKEN=...` in a `.env` file). Use your own
-   token; never commit it.
-
-If you live in the European Union, or your company is based there, Meta's license
-[doesn't cover you](https://huggingface.co/meta-llama/Llama-3.2-11B-Vision-Instruct/blob/main/USE_POLICY.md)
-for running that model.
-
-## Choosing your compute
-
-Copy `.env.example` to `.env` and change what you need. Every setting can also
-be an environment variable.
-
-**Your NVIDIA GPU (the default).** Nothing to set. The model loads compressed
-to 4-bit, so it fits in 12 GB.
-
-**Your CPU.** The default model would be far too slow on a CPU, so use IBM's small
-Granite Vision model (also Apache-licensed, no account needed):
-
-```ini
-DEVICE=cpu
-MODEL_ID=ibm-granite/granite-vision-3.3-2b
-```
-
-On an 8-core desktop CPU it reads a short receipt in about 2 minutes, and long ones take
-several times that, so raise `EXTRACT_TIMEOUT_S`.
-
-Check its results by hand. On 13 real receipts it got the total right on 69% and the date on
-50%, and it often gives a card number that isn't on the receipt. Use a bigger model, on a GPU or a
-server, for anything you rely on.
-
-**An Apple GPU.** `DEVICE=auto` picks it up (`mps`). Use a small model as for CPU.
-
-**A model server you run** (Ollama, llama.cpp, vLLM, LM Studio, or a Hugging
-Face Inference Endpoint): anything with an OpenAI-compatible chat API that
-accepts images. For example, with [Ollama](https://ollama.com):
-
-```powershell
-ollama pull llama3.2-vision
-```
-
-```ini
-BACKEND=remote
-REMOTE_BASE_URL=http://localhost:11434/v1
-REMOTE_MODEL=llama3.2-vision
-# REMOTE_API_KEY=only if your server needs one
-```
-
-Each person who runs this uses their own hardware. There's no shared server.
-
-## Running
-
-```powershell
-.venv\Scripts\python -m receipt_extractor
-```
-
-- http://127.0.0.1:8000/docs is a page where you can upload a receipt and see the JSON.
-- http://127.0.0.1:8000/health shows `loading` while the model loads (a minute
-  or two for the large model), then `ready`, plus the backend, model and device.
-
-To read one photo without starting the server:
-
-```powershell
-.venv\Scripts\python -m receipt_extractor extract path\to\receipt.jpg
-```
-
-### Calling it from code
-
-It's an ordinary HTTP API: upload the photo as a form field named `file`.
+| Endpoint | Purpose |
+|---|---|
+| `POST /receipts/extract` | Read a receipt. Upload the photo (JPEG, PNG, WebP or HEIC) as a form field named `file`. |
+| `GET /health` | `loading`, `ready` or `error`, plus the backend, model and device in use. |
+| `GET /docs` | Interactive documentation. `/openapi.json` can generate a client for most languages. |
 
 ```python
 import httpx
@@ -160,10 +104,15 @@ else:
     print(response.json()["detail"])
 ```
 
-Every field and error is described at `/docs`, and `/openapi.json` can generate a client for
-most languages.
+One receipt is read at a time. Requests that arrive meanwhile wait their turn.
 
-You can also skip the server and use it as a Python library:
+### Command line
+
+```bash
+receipt-extractor extract receipt.jpg   # print one receipt's JSON, without starting a server
+```
+
+### Python library
 
 ```python
 from pathlib import Path
@@ -179,40 +128,21 @@ receipt = Extractor(backend).extract(load_image(Path("receipt.jpg").read_bytes()
 print(receipt.total, receipt.warnings)
 ```
 
-### Scanning from your phone
+## Response format
 
-By default the API only accepts connections from the same computer. To use it
-from your phone on your home Wi-Fi, set `HOST=0.0.0.0`, then upload to
-`http://<your-computer's-IP>:8000/docs` from the phone's browser. **There is no
-login yet**, so only do this on a network you trust.
+| Field | Meaning |
+|---|---|
+| `merchant` | `name`, `address` and `phone`, as printed |
+| `purchased_at` | `YYYY-MM-DDTHH:MM:SS`, or `YYYY-MM-DD` if no time is readable. Local time at the store. |
+| `currency` | Three-letter code, such as `USD` |
+| `items` | Each line's `description`, `quantity`, `unit_price`, `total` and `category`. Discounts have a negative `total`. |
+| `subtotal`, `tax`, `total` | Decimal strings, such as `"3.49"` |
+| `payment` | `method` (`cash`, `card`, `gift_card`, `mobile` or `other`) and `card_last4` |
+| `warnings` | Anything worth checking by hand, such as items that don't add up to the subtotal. Worked out by code, not by the model. |
 
-## What comes back
-
-- Money is always a string with two decimals (`"3.49"`), never a rounded float.
-- Anything the model couldn't read is `null`. It's told never to guess, but models do make
-  mistakes, so treat the result as a draft and look at `warnings`.
-- Discounts, coupons and savings are items with negative totals.
-- `category` is one of: produce, dairy, meat_seafood, bakery, pantry, frozen,
-  beverages, snacks, alcohol, household, personal_care, discount, other.
-- `card_last4` holds only the last 4 digits; longer numbers are cut to 4.
-- `warnings` lists anything worth checking, worked out by code rather than by
-  the model. That covers items not adding up to the subtotal, subtotal plus
-  tax not matching the total, missing totals, and fields that couldn't be read.
-
-### Photos that read well
-
-Before reading a photo, the app finds the receipt, crops to it, and turns it upright if it's lying
-on its side. Models see a limited amount of detail, and this spends it on the print instead of the
-table. When it isn't sure where the receipt ends, it uses the whole photo, because losing an item is
-worse than keeping some table. You can help it:
-
-- Lay the receipt on something darker than paper. On a white counter there's no edge to find.
-- Photograph one receipt at a time, and fill the frame with it, especially if it's long.
-- Hold the phone the right way up. Phones can record that wrongly when pointed straight down at a
-  table. The app corrects a sideways receipt if the model can tell which end is the top, and adds
-  a warning if it can't. It doesn't notice one that's upside down.
-
-`AUTO_CROP=false` turns all of this off, and sends the model the photo as it is.
+Any field can be `null` if it isn't printed or couldn't be read. `category` is one of `produce`, `dairy`,
+`meat_seafood`, `bakery`, `pantry`, `frozen`, `beverages`, `snacks`, `alcohol`, `household`,
+`personal_care`, `discount` or `other`.
 
 ### Errors
 
@@ -227,47 +157,96 @@ Every error is `{"detail": "..."}`, with a sentence you can show to a person.
 | 422 | The reply was cut off (a very long receipt) | Raise `MAX_NEW_TOKENS` |
 | 500 | A bug | Look at the server's log |
 | 503 | The model is loading, failed to load, out of memory, busy, or unreachable | Read `detail`; often just try again |
-| 504 | It took too long | Raise `EXTRACT_TIMEOUT_S`, which slow computers and CPUs may need |
+| 504 | It took too long | Raise `EXTRACT_TIMEOUT_S` |
 
-One receipt is read at a time. Requests that arrive meanwhile wait their turn.
+## Configuration
 
-## Comparing models on your own receipts
+Settings are environment variables. You can also copy [`.env.example`](.env.example) to `.env` and edit it.
 
-Which model reads *your* receipts best is easier to measure than to guess.
+| Variable | Default | Purpose |
+|---|---|---|
+| `BACKEND` | `local` | `local` runs the model in this process. `remote` uses a model server. |
+| `MODEL_ID` | `google/gemma-4-12B-it` | The Hugging Face model for `local` |
+| `DEVICE` | `auto` | `auto`, `cuda`, `mps` or `cpu` |
+| `QUANTIZATION` | 4-bit on NVIDIA, none elsewhere | `4bit`, `8bit` or `none` |
+| `HF_TOKEN` | | Your Hugging Face token, only for gated models |
+| `MAX_NEW_TOKENS` | `4096` | Longest reply. Enough for roughly 80 items. |
+| `REMOTE_BASE_URL`, `REMOTE_MODEL` | | The server's address and model name for `remote` |
+| `REMOTE_API_KEY` | | Only if that server needs one |
+| `AUTO_CROP` | `true` | Crop to the receipt and turn sideways ones upright |
+| `MAX_UPLOAD_MB` | `15` | Largest photo accepted |
+| `EXTRACT_TIMEOUT_S` | `300` | Longest to spend on one receipt, in seconds |
+| `HOST`, `PORT` | `127.0.0.1`, `8000` | Where the API listens |
 
-1. Put 5–10 receipt photos in `eval/receipts/`. That folder is gitignored, so
-   your receipts never enter the repo.
-2. Write first drafts of the right answers:
-   ```powershell
-   .venv\Scripts\python scripts/eval_models.py --write-drafts
-   ```
-3. Open each `<photo>.draft.json`, fix anything wrong, and save it as `<photo>.json`.
-4. Compare Gemma 4 12B with Llama 3.2 11B Vision, which needs
-   [access first](#the-model) (without it, only Gemma is scored):
-   ```powershell
-   .venv\Scripts\python scripts/eval_models.py
-   ```
+## Hardware and models
 
-You get one row per model: seconds per receipt and the share of receipts where
-each field was right. "Items" is the share of prices found. A card number counts as wrong if the
-model reports one that isn't printed, so leave `card_last4` as `null` when there's none.
-`--models` compares any other Hugging Face models.
+**NVIDIA GPU (default).** Nothing to set. [Gemma 4 12B](https://huggingface.co/google/gemma-4-12B-it) is
+compressed to 4-bit and uses about 9 GB of GPU memory. It's Apache-licensed and needs no account.
 
-Results so far, on 13 openly licensed receipt photos from Wikimedia Commons, with an RTX 4070 (12 GB):
+**CPU.** The default model is far too slow here. Use a small one, and check its results by hand (see
+[Accuracy](#accuracy)):
 
-| Model | Seconds | Store | Date | Subtotal | Tax | Total | Card | Items |
+```ini
+DEVICE=cpu
+MODEL_ID=ibm-granite/granite-vision-3.3-2b
+EXTRACT_TIMEOUT_S=1800
+```
+
+An 8-core desktop CPU takes about 2 minutes for a short receipt, and several times that for a long one.
+
+**Apple GPU.** `DEVICE=auto` picks it up. Use a small model, as for CPU.
+
+**Your own model server** (Ollama, llama.cpp, vLLM, LM Studio or a Hugging Face Inference Endpoint).
+Install with `pip install -e .`, which leaves out PyTorch, then point to the server:
+
+```ini
+BACKEND=remote
+REMOTE_BASE_URL=http://localhost:11434/v1
+REMOTE_MODEL=llama3.2-vision
+```
+
+**Other Hugging Face models.** Set `MODEL_ID`. For a gated model, such as Meta's Llama 3.2 Vision, first
+accept its license on the model's page, then run `hf auth login`. Meta doesn't license that model to
+[people or companies based in the EU](https://github.com/meta-llama/llama-models/blob/main/models/llama3_2/USE_POLICY.md).
+
+Real models have been run on Windows, on an NVIDIA GPU and on a CPU. The Apple GPU and remote server paths
+are covered by automated tests only.
+
+## Accuracy
+
+Measured on 13 openly licensed receipt photos from Wikimedia Commons, with an RTX 4070 (12 GB):
+
+| Model | Seconds per receipt | Store | Date | Subtotal | Tax | Total | Card | Items |
 |---|---|---|---|---|---|---|---|---|
 | Gemma 4 12B | 54 | 100% | 100% | 100% | 100% | 92% | 100% | 98% |
 | Granite Vision 3.3 2B | 20 | 92% | 50% | 80% | 73% | 69% | 54% | 73% |
 
-The prompt was adjusted using these same photos, so expect a little less on yours. Llama 3.2 11B
-hasn't been scored yet.
+This is a small sample, and the prompt was tuned on the same photos, so expect somewhat lower scores on
+yours. Granite often gives a card number that isn't on the receipt.
+[Comparing models](docs/comparing-models.md) explains how to measure this on your own receipts.
+
+### Taking a good photo
+
+- Lay the receipt flat on something darker than paper. On a white counter there's no edge to find.
+- Photograph one receipt at a time, and fill the frame with it.
+- Keep it in focus and out of shadow, and hold the phone upright.
+
+## Limitations
+
+- Results are drafts. Models make mistakes, and not every mistake causes a warning.
+- Long receipts are slow: about 2 to 4 minutes on the hardware above.
+- Upside-down photos aren't detected. Sideways ones are, but a small model may not be able to turn them.
+- There's no login and no encryption. See [Security](#security).
+
+## Security
+
+The API only accepts connections from the same computer by default. Setting `HOST=0.0.0.0` opens it to your
+network, for example to upload from your phone. It has **no login**, so do that only on a network you trust,
+and never expose it directly to the internet.
+
+Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
 
 ## Development
 
-```powershell
-.venv\Scripts\python -m pip install -e ".[local,dev]"
-.venv\Scripts\python -m pytest
-```
-
-The tests use a fake model: no GPU, download or network needed.
+See [CONTRIBUTING.md](CONTRIBUTING.md) to set up and run the checks, and
+[docs/architecture.md](docs/architecture.md) for how the code fits together and why.
