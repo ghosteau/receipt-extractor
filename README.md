@@ -254,11 +254,11 @@ Results so far, on 13 openly licensed receipt photos from Wikimedia Commons, wit
 
 | Model | Seconds | Store | Date | Subtotal | Tax | Total | Card | Items |
 |---|---|---|---|---|---|---|---|---|
-| Gemma 4 12B | 67 | 92% | 92% | 90% | 91% | 85% | 92% | 91% |
+| Gemma 4 12B | 54 | 100% | 100% | 100% | 100% | 92% | 100% | 98% |
 | Granite Vision 3.3 2B | 25 | 100% | 42% | 70% | 64% | 69% | 69% | 63% |
 
-The prompt was adjusted using these same photos, so expect a little less on yours. Granite was
-scored just before the last adjustment. Llama 3.2 11B hasn't been scored yet.
+The prompt was adjusted using these same photos, so expect a little less on yours. Granite's row is
+from before automatic cropping and the last prompt adjustment. Llama 3.2 11B hasn't been scored yet.
 
 ## Development
 

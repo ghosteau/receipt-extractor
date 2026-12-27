@@ -88,8 +88,8 @@ class Extractor:
     def _turn_upright(self, image: Image.Image, deadline: float | None) -> Image.Image | None:
         """Turn a sideways receipt upright, or return None if the model can't tell which way that is.
 
-        Models reliably recognize upright print, but not how far other print is turned. So each
-        way is tried, and only a single clear winner counts.
+        Gemma 4 reliably recognizes upright print, but not how far other print is turned, and a
+        small model may recognize neither. So each way is tried, and only a single clear winner counts.
         """
         upright = []
         for turn in (Image.Transpose.ROTATE_90, Image.Transpose.ROTATE_270):
